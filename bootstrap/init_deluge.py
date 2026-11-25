@@ -55,6 +55,7 @@ def main() -> None:
         config_dir / "core.conf",
         {
             "download_location": "/data/downloads/complete",
+            "enabled_plugins": ["Label"],
             "move_completed": False,
             "move_completed_path": "/data/downloads/complete",
             "autoadd_enable": False,
