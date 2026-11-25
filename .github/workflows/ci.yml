@@ -52,10 +52,10 @@ jobs:
           VPN_ENABLED=false
           EOF
           docker compose version
-          docker compose --env-file .env.ci -f compose.yaml config --format json > "$RUNNER_TEMP/compose-direct.json"
+          docker compose --profile bootstrap --env-file .env.ci -f compose.yaml config --format json > "$RUNNER_TEMP/compose-direct.json"
           python3 tests/test_compose.py "$RUNNER_TEMP/compose-direct.json" direct
           cp .env.ci .env
-          bash scripts/compose.sh config -q
+          bash scripts/compose.sh --profile bootstrap config -q
 
       - name: Render and validate optional VPN Compose mode
         run: |
@@ -78,7 +78,7 @@ jobs:
           OPENVPN_PASSWORD=
           OPENVPN_PROTOCOL=udp
           EOF
-          docker compose --env-file .env.vpn.ci -f compose.yaml -f compose.vpn.yaml config --format json > "$RUNNER_TEMP/compose-vpn.json"
+          docker compose --profile bootstrap --env-file .env.vpn.ci -f compose.yaml -f compose.vpn.yaml config --format json > "$RUNNER_TEMP/compose-vpn.json"
           python3 tests/test_compose.py "$RUNNER_TEMP/compose-vpn.json" vpn
           cp .env.vpn.ci .env
           bash scripts/compose.sh config -q
