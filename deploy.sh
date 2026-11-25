@@ -18,7 +18,7 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin não encon
 
 # Habilita/inicia o Docker antes de testar a conexão com o daemon.
 if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
-  systemctl enable --now docker >/dev/null
+  systemctl enable --now docker >/dev/null 2>&1
 fi
 docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
 [[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure o ambiente."
@@ -84,9 +84,30 @@ done
 chown -R "1000:1000" "$ROOT/config/seerr"
 chmod 600 .env
 
-bash "$ROOT/scripts/compose.sh" pull >/dev/null
-bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null
+if ! bash "$ROOT/scripts/compose.sh" pull >/dev/null 2>&1; then
+  fail "Falha ao baixar as imagens Docker."
+fi
+if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null 2>&1; then
+  fail "Falha ao iniciar os serviços Docker."
+fi
 
-# Run the one-shot bootstrap exactly once, after every service is running.
-# It writes only the final credentials summary to stdout.
-bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps bootstrap
+# Capture Compose output and print only the six credential records on success.
+bootstrap_stdout="$(mktemp)"
+bootstrap_stderr="$(mktemp)"
+credentials_output="$(mktemp)"
+trap 'rm -f "$bootstrap_stdout" "$bootstrap_stderr" "$credentials_output"' EXIT
+
+if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps bootstrap \
+  >"$bootstrap_stdout" 2>"$bootstrap_stderr"; then
+  cat "$bootstrap_stderr" >&2
+  fail "A configuração automática falhou. Consulte os erros acima."
+fi
+
+grep -E '^(Jellyfin|Radarr|Sonarr|Prowlarr|Seerr|Deluge): ' \
+  "$bootstrap_stdout" >"$credentials_output" || true
+credential_count="$(wc -l <"$credentials_output")"
+[[ "$credential_count" -eq 6 ]] || {
+  cat "$bootstrap_stderr" >&2
+  fail "O bootstrap terminou sem retornar todas as seis credenciais."
+}
+cat "$credentials_output"
