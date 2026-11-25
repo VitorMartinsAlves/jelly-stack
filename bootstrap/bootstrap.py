@@ -70,8 +70,9 @@ class Api:
                     return json.loads(raw.decode("utf-8"))
                 return raw.decode("utf-8", errors="replace")
         except urllib.error.HTTPError as error:
-            detail = error.read(2048).decode("utf-8", errors="replace")
-            raise ApiError(f"{method} {path} returned HTTP {error.code}: {detail[:400]}") from None
+            # Do not echo response bodies: upstream errors can contain API keys or credentials.
+            error.close()
+            raise ApiError(f"{method} {path} returned HTTP {error.code}") from None
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             raise ApiError(f"{method} {path} could not connect: {error}") from None
 
@@ -130,7 +131,9 @@ def schema_object(api: Api, endpoint: str, implementation: str) -> dict:
     raise ApiError(f"API schema does not expose implementation {implementation} at {endpoint}")
 
 
-def set_schema_fields(schema: dict, values: dict[str, Any]) -> dict:
+def set_schema_fields(
+    schema: dict, values: dict[str, Any], required: set[str] | None = None
+) -> dict:
     fields = schema.get("fields")
     if isinstance(fields, list):
         found = set()
@@ -139,7 +142,7 @@ def set_schema_fields(schema: dict, values: dict[str, Any]) -> dict:
             if name in values:
                 field["value"] = values[name]
                 found.add(name)
-        missing = set(values) - found
+        missing = (required if required is not None else set(values)) - found
         if missing:
             raise ApiError(f"Schema is missing required fields: {', '.join(sorted(missing))}")
     elif isinstance(fields, dict):
@@ -164,6 +167,7 @@ def ensure_download_client(service: str, api: Api, password: str) -> None:
             "useSsl": False,
             "urlBase": "",
         },
+        required={"host", "port", "password"},
     )
     arr_request(api, "/downloadclient/test", "POST", schema)
     arr_request(api, "/downloadclient", "POST", schema)
@@ -187,12 +191,13 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
         if schema is None:
             raise ApiError(f"Prowlarr schema does not expose {implementation}")
         field_values = {
-            "name": implementation,
             "baseUrl": base_url,
             "prowlarrUrl": "http://prowlarr:9696",
             "apiKey": key,
         }
-        schema = set_schema_fields(schema, field_values)
+        schema = set_schema_fields(
+            schema, field_values, required={"baseUrl", "apiKey"}
+        )
         schema.update({"name": implementation, "implementation": implementation, "enable": True})
         arr_request(prowlarr, "/applications/test", "POST", schema)
         arr_request(prowlarr, "/applications", "POST", schema)
@@ -368,7 +373,7 @@ def verify_deluge(password: str) -> None:
 
 
 def main() -> None:
-    jellyfin_token, _ = ensure_jellyfin()
+    ensure_jellyfin()
 
     radarr_key = read_api_key("radarr")
     sonarr_key = read_api_key("sonarr")
