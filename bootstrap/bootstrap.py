@@ -304,6 +304,8 @@ def seerr_login() -> tuple[Api, http.cookiejar.CookieJar]:
                 "hostname": "jellyfin",
                 "port": 8096,
                 "useSsl": False,
+                "urlBase": "",
+                "email": SEERR_ADMIN_EMAIL,
                 "serverType": 2,
             }
         )
