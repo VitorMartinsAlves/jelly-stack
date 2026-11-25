@@ -18,7 +18,7 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin não encon
 
 # Habilita/inicia o Docker antes de testar a conexão com o daemon.
 if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
-  systemctl enable --now docker
+  systemctl enable --now docker >/dev/null
 fi
 docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
 [[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure o ambiente."
@@ -39,11 +39,9 @@ read_env() {
 PUID="$(read_env PUID)"
 PGID="$(read_env PGID)"
 DATA_ROOT="$(read_env DATA_ROOT)"
-WEB_BIND_IP="$(read_env WEB_BIND_IP)"
 PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"
 DATA_ROOT="${DATA_ROOT:-./data}"
-WEB_BIND_IP="${WEB_BIND_IP:-127.0.0.1}"
 
 if [[ "$DATA_ROOT" = /* ]]; then
   DATA_PATH="$DATA_ROOT"
@@ -88,6 +86,8 @@ chmod 600 .env
 
 bash "$ROOT/scripts/compose.sh" pull >/dev/null
 bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null
+# The one-shot job is recreated on every deploy so current credentials/config are verified.
+bash "$ROOT/scripts/compose.sh" up -d --force-recreate bootstrap >/dev/null
 
 # Bootstrap is a one-shot container. Wait for provisioning and expose only its
 # final credentials summary; service progress and API details stay out of stdout.
