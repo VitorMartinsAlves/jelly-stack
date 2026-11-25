@@ -43,6 +43,7 @@ class DelugeInitTests(unittest.TestCase):
             core_lines = (config / "core.conf").read_text(encoding="utf-8").splitlines()
             core = json.loads(core_lines[1])
             self.assertEqual(core["download_location"], "/data/downloads/complete")
+            self.assertIn("Label", core["enabled_plugins"])
 
             web_before = (config / "web.conf").read_bytes()
             core_before = (config / "core.conf").read_bytes()
