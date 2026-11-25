@@ -62,9 +62,9 @@ Inicie:
 
 O script valida as configurações, cria os diretórios, baixa as imagens, inicia os serviços e aguarda o bootstrap terminar. Em caso de sucesso, a saída final contém somente o resumo de login e senha por plataforma.
 
-O bootstrap também é executado pelo Compose. Caso prefira executar docker compose up -d diretamente, consulte o resultado com:
+O bootstrap é um serviço Compose sob o perfil bootstrap, executado uma única vez pelo deploy. Para executar manualmente depois de iniciar os serviços:
 
-    docker logs jelly-bootstrap
+    sudo bash ./scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap
 
 Em uma primeira instalação, não remova as pastas config/ nem data/ durante uma atualização.
 
