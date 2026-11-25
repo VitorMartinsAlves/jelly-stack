@@ -1,4 +1,9 @@
 .env
+.env.*
+!.env.example
 config/
 data/
 backups/
+*.tar.gz
+__pycache__/
+*.py[cod]
