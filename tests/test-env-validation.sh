@@ -9,6 +9,9 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 write_direct_env() {
   cat > "$1" <<'EOF'
 VPN_ENABLED=false
+STACK_ADMIN_USERNAME=admin
+STACK_ADMIN_PASSWORD=Jelly071099@
+BOOTSTRAP_TIMEOUT=600
 PUID=1000
 PGID=1000
 WEB_BIND_IP=127.0.0.1
@@ -19,6 +22,9 @@ EOF
 write_wireguard_env() {
   cat > "$1" <<'EOF'
 VPN_ENABLED=true
+STACK_ADMIN_USERNAME=admin
+STACK_ADMIN_PASSWORD=Jelly071099@
+BOOTSTRAP_TIMEOUT=600
 VPN_SERVICE_PROVIDER=protonvpn
 VPN_TYPE=wireguard
 WIREGUARD_PRIVATE_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
@@ -112,6 +118,9 @@ VPN_TYPE=openvpn
 OPENVPN_USER=test-user
 OPENVPN_PASSWORD=test-password
 OPENVPN_PROTOCOL=tcp
+STACK_ADMIN_USERNAME=admin
+STACK_ADMIN_PASSWORD=Jelly071099@
+BOOTSTRAP_TIMEOUT=600
 PUID=1000
 PGID=1000
 WEB_BIND_IP=127.0.0.1
@@ -127,5 +136,13 @@ cat > "$TMP_DIR/invalid-vpn-enabled.env" <<'EOF'
 VPN_ENABLED=yes
 EOF
 expect_fail "VPN_ENABLED inválido" "$TMP_DIR/invalid-vpn-enabled.env"
+
+write_direct_env "$TMP_DIR/short-password.env"
+sed 's/^STACK_ADMIN_PASSWORD=.*/STACK_ADMIN_PASSWORD=short/' "$TMP_DIR/short-password.env" > "$TMP_DIR/short-password2.env"
+expect_fail "senha administrativa muito curta" "$TMP_DIR/short-password2.env"
+
+write_direct_env "$TMP_DIR/invalid-timeout.env"
+sed 's/^BOOTSTRAP_TIMEOUT=.*/BOOTSTRAP_TIMEOUT=10/' "$TMP_DIR/invalid-timeout.env" > "$TMP_DIR/invalid-timeout2.env"
+expect_fail "timeout de bootstrap abaixo do mínimo" "$TMP_DIR/invalid-timeout2.env"
 
 printf 'Todos os testes de validação de ambiente passaram.\n'
