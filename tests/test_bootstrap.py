@@ -161,7 +161,7 @@ class SeerrIntegrationTests(unittest.TestCase):
             radarr_instances=[
                 {
                     "id": 1,
-                    "name": "Remote Radarr",
+                    "name": "Radarr",
                     "hostname": "remote-radarr",
                     "port": 7878,
                     "isDefault": True,
@@ -170,7 +170,7 @@ class SeerrIntegrationTests(unittest.TestCase):
             sonarr_instances=[
                 {
                     "id": 2,
-                    "name": "Remote Sonarr",
+                    "name": "Sonarr",
                     "hostname": "remote-sonarr",
                     "port": 8989,
                     "isDefault": True,
