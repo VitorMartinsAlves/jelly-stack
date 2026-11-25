@@ -54,9 +54,9 @@ def main() -> None:
     core_created = write_deluge_config(
         config_dir / "core.conf",
         {
-            "download_location": "/data/downloads/complete",
+            "download_location": "/data/downloads/incomplete",
             "enabled_plugins": ["Label"],
-            "move_completed": False,
+            "move_completed": True,
             "move_completed_path": "/data/downloads/complete",
             "autoadd_enable": False,
             "max_active_downloading": 5,
