@@ -19,6 +19,7 @@ from typing import Any
 
 USERNAME = os.environ.get("STACK_ADMIN_USERNAME", "admin")
 PASSWORD = os.environ["STACK_ADMIN_PASSWORD"]
+SEERR_ADMIN_EMAIL = os.environ.get("SEERR_ADMIN_EMAIL", "admin@localhost")
 TIMEOUT = max(60, int(os.environ.get("BOOTSTRAP_TIMEOUT", "600")))
 BOOTSTRAP_DEADLINE = time.monotonic() + TIMEOUT
 VPN_ENABLED = os.environ.get("VPN_ENABLED", "false").lower() == "true"
