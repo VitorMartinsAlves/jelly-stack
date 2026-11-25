@@ -66,23 +66,18 @@ def main() -> None:
     )
 
     # Deluge Web authenticates with a password only; its built-in account is admin.
-    # Never overwrite a pre-existing web.conf: it may contain a user's real password.
+    # Existing configuration is never overwritten here. The bootstrap can migrate
+    # only the documented untouched default password after the WebUI starts.
     if not web_created:
-        import json
-
-        lines = (config_dir / "web.conf").read_text(encoding="utf-8").splitlines()
-        if len(lines) < 2:
-            raise SystemExit("Deluge web.conf existe, mas não pode ser validado.")
-        existing = json.loads(lines[1])
-        existing_salt = existing.get("pwd_salt", "")
-        existing_hash = existing.get("pwd_sha1", "")
-        expected = hashlib.sha1((existing_salt + password).encode("utf-8")).hexdigest()
-        if not existing_salt or not secrets.compare_digest(existing_hash, expected):
-            raise SystemExit(
-                "Deluge já possui senha configurada diferente da senha definida no ambiente. "
-                "Preservando a configuração existente; ajuste a senha do Deluge ou use um volume novo."
-            )
-
+        try:
+            lines = (config_dir / "web.conf").read_text(encoding="utf-8").splitlines()
+            if len(lines) < 2:
+                raise ValueError("missing configuration body")
+            existing = json.loads(lines[1])
+            if not existing.get("pwd_salt") or not existing.get("pwd_sha1"):
+                raise ValueError("missing password hash")
+        except (OSError, ValueError, json.JSONDecodeError):
+            raise SystemExit("Deluge web.conf existe, mas não pode ser validado.") from None
     print(
         f"Deluge defaults: web.conf={'created' if web_created else 'preserved'}, "
         f"core.conf={'created' if core_created else 'preserved'}",
