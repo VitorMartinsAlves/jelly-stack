@@ -237,7 +237,7 @@ class ProwlarrIntegrationTests(unittest.TestCase):
             self.existing = [
                 {
                     "id": 5,
-                    "name": "Remote Radarr",
+                    "name": "Radarr",
                     "implementation": "Radarr",
                     "fields": [
                         {"name": "baseUrl", "value": "http://remote-radarr:7878"},
