@@ -20,6 +20,7 @@ from typing import Any
 USERNAME = os.environ.get("STACK_ADMIN_USERNAME", "admin")
 PASSWORD = os.environ["STACK_ADMIN_PASSWORD"]
 TIMEOUT = max(60, int(os.environ.get("BOOTSTRAP_TIMEOUT", "600")))
+BOOTSTRAP_DEADLINE = time.monotonic() + TIMEOUT
 CONFIG = Path(os.environ.get("CONFIG_ROOT", "/config"))
 SERVICES = {
     "radarr": ("http://radarr:7878", "radarr", 7878, "/api/v3"),
@@ -78,7 +79,7 @@ class Api:
 
 
 def wait_until(label: str, callback, timeout: int = TIMEOUT):
-    deadline = time.monotonic() + timeout
+    deadline = min(BOOTSTRAP_DEADLINE, time.monotonic() + timeout)
     last_error = "service did not become ready"
     while time.monotonic() < deadline:
         try:
@@ -404,7 +405,7 @@ def main() -> None:
     print(f"Sonarr: {USERNAME} / {PASSWORD}")
     print(f"Prowlarr: {USERNAME} / {PASSWORD}")
     print(f"Seerr: {USERNAME} / {PASSWORD} (conta Jellyfin)")
-    print(f"Deluge: usuário não utilizado / {PASSWORD}")
+    print(f"Deluge: admin / {PASSWORD}")
 
 
 if __name__ == "__main__":
