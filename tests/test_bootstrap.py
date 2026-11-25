@@ -56,5 +56,41 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(values["apiKey"], "x")
 
 
+
+class LibraryProvisioningTests(unittest.TestCase):
+    def test_syncs_and_enables_all_seerr_libraries(self):
+        class FakeSeerr:
+            def __init__(self):
+                self.calls = []
+
+            def request(self, path, method="GET", data=None, headers=None, params=None):
+                self.calls.append((path, method, data))
+                if path == "/settings/jellyfin/library":
+                    return [
+                        {"id": "movies-id", "name": "Movies", "enabled": False},
+                        {"id": "tv-id", "name": "TV Shows", "enabled": True},
+                    ]
+                return {}
+
+        fake = FakeSeerr()
+        MODULE.configure_seerr_libraries(fake)
+        self.assertEqual(
+            fake.calls,
+            [
+                ("/settings/jellyfin/library/sync", "POST", {}),
+                ("/settings/jellyfin/library", "GET", None),
+                ("/settings/jellyfin/library/movies-id", "PUT", {"enabled": True}),
+            ],
+        )
+
+    def test_fails_when_seerr_does_not_discover_libraries(self):
+        class EmptySeerr:
+            def request(self, path, method="GET", data=None, headers=None, params=None):
+                return [] if path == "/settings/jellyfin/library" else {}
+
+        with self.assertRaises(MODULE.ApiError):
+            MODULE.configure_seerr_libraries(EmptySeerr())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
