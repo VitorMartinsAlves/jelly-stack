@@ -21,7 +21,7 @@ docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuá
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env"
 
 # Impede que variáveis exportadas no shell sobreponham os valores do arquivo .env.
-unset TZ PUID PGID DATA_ROOT WEB_BIND_IP VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
+unset TZ PUID PGID DATA_ROOT WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
   WIREGUARD_PRIVATE_KEY WIREGUARD_ADDRESSES OPENVPN_USER OPENVPN_PASSWORD OPENVPN_PROTOCOL \
   COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
 
@@ -40,7 +40,7 @@ fi
 DATA_PATH="$(realpath -m -- "$DATA_PATH")"
 [[ "$DATA_PATH" != "/" ]] || fail "DATA_ROOT não pode ser o diretório raiz do sistema."
 
-docker compose --env-file .env config -q
+bash "$ROOT/scripts/compose.sh" config -q
 mkdir -p backups
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -48,14 +48,14 @@ BACKUP="$ROOT/backups/config-$STAMP.tar.gz"
 BACKUP_TMP="$BACKUP.tmp"
 
 restart_stack() {
-  docker compose --env-file .env start >/dev/null 2>&1 || true
+  bash "$ROOT/scripts/compose.sh" start >/dev/null 2>&1 || true
   rm -f "$BACKUP_TMP"
 }
 
 # Interrompe os serviços somente durante o backup dos bancos/configurações.
 # O trap tenta reativá-los mesmo se o tar falhar.
 trap restart_stack EXIT
-docker compose --env-file .env stop
+bash "$ROOT/scripts/compose.sh" stop
 tar -czf "$BACKUP_TMP" --exclude='config/jellyfin/cache' -C "$ROOT" config .env
 tar -tzf "$BACKUP_TMP" >/dev/null
 chmod 600 "$BACKUP_TMP"
@@ -65,9 +65,9 @@ trap - EXIT
 
 find backups -type f -name 'config-*.tar.gz' -mtime +21 -delete
 
-docker compose --env-file .env pull
-docker compose --env-file .env up -d
-docker compose --env-file .env ps
+bash "$ROOT/scripts/compose.sh" pull
+bash "$ROOT/scripts/compose.sh" up -d
+bash "$ROOT/scripts/compose.sh" ps
 
 printf '\nAtualização concluída. Backup salvo em %s\n' "$BACKUP"
 printf 'O backup inclui config e .env; a mídia em DATA_ROOT não é copiada.\n'
