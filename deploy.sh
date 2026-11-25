@@ -86,16 +86,7 @@ chmod 600 .env
 
 bash "$ROOT/scripts/compose.sh" pull >/dev/null
 bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null
-# The one-shot job is recreated on every deploy so current credentials/config are verified.
-bash "$ROOT/scripts/compose.sh" up -d --force-recreate bootstrap >/dev/null
 
-# Bootstrap is a one-shot container. Wait for provisioning and expose only its
-# final credentials summary; service progress and API details stay out of stdout.
-docker wait jelly-bootstrap >/dev/null
-bootstrap_status="$(docker inspect --format '{{.State.ExitCode}}' jelly-bootstrap)"
-if [[ "$bootstrap_status" != "0" ]]; then
-  docker logs jelly-bootstrap >&2 || true
-  fail "A configuração automática falhou. Veja os detalhes acima; nenhuma credencial foi exibida."
-fi
-
-docker logs jelly-bootstrap 2>/dev/null
+# Run the one-shot bootstrap exactly once, after every service is running.
+# It writes only the final credentials summary to stdout.
+bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps bootstrap
