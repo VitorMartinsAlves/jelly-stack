@@ -116,10 +116,10 @@ grep -E '^(Jellyfin|Radarr|Sonarr|Prowlarr|Seerr|Deluge): ' \
   "$bootstrap_stdout" >"$credentials_output" || true
 
 for platform in Jellyfin Radarr Sonarr Prowlarr Seerr Deluge; do
-  count="$(grep -c "^\${platform}: " "$credentials_output" || true)"
+  count="$(grep -c "^${platform}: " "$credentials_output" || true)"
   [[ "$count" -eq 1 ]] || {
     cat "$bootstrap_stderr" >&2
-    fail "O bootstrap não retornou exatamente uma credencial para \${platform}."
+    fail "O bootstrap não retornou exatamente uma credencial para ${platform}."
   }
 done
 
