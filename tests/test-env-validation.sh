@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VALIDATOR="$ROOT/scripts/validate-env.sh"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+write_wireguard_env() {
+  cat > "$1" <<'EOF'
+VPN_SERVICE_PROVIDER=protonvpn
+VPN_TYPE=wireguard
+WIREGUARD_PRIVATE_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+WIREGUARD_ADDRESSES=10.2.0.2/32
+PUID=1000
+PGID=1000
+WEB_BIND_IP=127.0.0.1
+DATA_ROOT=./data
+EOF
+}
+
+expect_pass() {
+  local name="$1"
+  local file="$2"
+  if ! bash "$VALIDATOR" "$file" >/dev/null; then
+    printf 'FALHOU: esperava configuração válida: %s\n' "$name" >&2
+    exit 1
+  fi
+}
+
+expect_fail() {
+  local name="$1"
+  local file="$2"
+  if bash "$VALIDATOR" "$file" >/dev/null 2>&1; then
+    printf 'FALHOU: esperava configuração inválida: %s\n' "$name" >&2
+    exit 1
+  fi
+}
+
+write_wireguard_env "$TMP_DIR/valid.env"
+expect_pass "WireGuard válido" "$TMP_DIR/valid.env"
+
+sed 's/^WIREGUARD_PRIVATE_KEY=.*/WIREGUARD_PRIVATE_KEY=CHANGE_ME/' \
+  "$TMP_DIR/valid.env" > "$TMP_DIR/missing-key.env"
+expect_fail "chave WireGuard ausente" "$TMP_DIR/missing-key.env"
+
+sed 's/^VPN_TYPE=.*/VPN_TYPE=invalid/' \
+  "$TMP_DIR/valid.env" > "$TMP_DIR/invalid-type.env"
+expect_fail "tipo de VPN inválido" "$TMP_DIR/invalid-type.env"
+
+sed 's/^PUID=.*/PUID=not-a-number/' \
+  "$TMP_DIR/valid.env" > "$TMP_DIR/invalid-puid.env"
+expect_fail "PUID não numérico" "$TMP_DIR/invalid-puid.env"
+
+sed 's/^WEB_BIND_IP=.*/WEB_BIND_IP=999.1.1.1/' \
+  "$TMP_DIR/valid.env" > "$TMP_DIR/invalid-ip.env"
+expect_fail "IP fora do intervalo" "$TMP_DIR/invalid-ip.env"
+
+cat > "$TMP_DIR/valid-openvpn.env" <<'EOF'
+VPN_SERVICE_PROVIDER=protonvpn
+VPN_TYPE=openvpn
+OPENVPN_USER=test-user
+OPENVPN_PASSWORD=test-password
+PUID=1000
+PGID=1000
+WEB_BIND_IP=127.0.0.1
+EOF
+expect_pass "OpenVPN válido" "$TMP_DIR/valid-openvpn.env"
+
+printf 'Todos os testes de validação de ambiente passaram.\n'
