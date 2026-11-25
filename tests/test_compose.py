@@ -44,11 +44,29 @@ def main() -> None:
         gluetun_healthcheck.get("test") == ["CMD", "/gluetun-entrypoint", "healthcheck"],
         "Gluetun must expose its native VPN healthcheck explicitly",
     )
+    require(gluetun_healthcheck.get("retries", 0) >= 3, "Gluetun healthcheck needs retry tolerance")
+    require(
+        gluetun_healthcheck.get("start_period") == "20s",
+        "Gluetun healthcheck must allow VPN startup time",
+    )
     require("NET_ADMIN" in gluetun.get("cap_add", []), "Gluetun must have NET_ADMIN")
     require(
         any("/dev/net/tun" in str(device) for device in gluetun.get("devices", [])),
         "Gluetun must have /dev/net/tun",
     )
+
+    gluetun_ports = gluetun.get("ports", [])
+    require(len(gluetun_ports) == 1, "only the Deluge WebUI port may be published through Gluetun")
+    require(
+        gluetun_ports[0].get("target") == 8112
+        and str(gluetun_ports[0].get("published")) == "8112",
+        "Gluetun must publish only Deluge WebUI port 8112",
+    )
+    require(
+        gluetun.get("environment", {}).get("FIREWALL_INPUT_PORTS") == "8112",
+        "Gluetun firewall must allow the Deluge WebUI port",
+    )
+
     require(
         deluge.get("network_mode") == "service:gluetun",
         "Deluge must share Gluetun's network namespace",
