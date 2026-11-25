@@ -15,7 +15,7 @@ Os serviços usam `restart: unless-stopped`. Configurações e dados ficam em di
 
 ## Requisitos
 
-- VPS Linux x86-64 ou ARM64 com Docker Engine e Docker Compose plugin.
+- VPS Linux x86-64 ou ARM64 com Docker Engine e Docker Compose plugin (v2.24 ou superior para o modo VPN opcional).
 - Espaço em disco suficiente para downloads e biblioteca.
 - Para ativar VPN posteriormente, um provedor compatível com Gluetun; para tráfego P2P, o plano precisa permitir esse tipo de conexão.
 - Para transcodificação, CPU suficiente na VPS. Este compose não presume GPU.
