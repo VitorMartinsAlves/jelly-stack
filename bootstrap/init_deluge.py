@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import secrets
+import stat
 from pathlib import Path
 
 
@@ -22,6 +23,44 @@ def write_deluge_config(path: Path, values: dict) -> bool:
     uid = int(os.environ.get("PUID", "1000"))
     gid = int(os.environ.get("PGID", "1000"))
     os.chown(temporary, uid, gid)
+    temporary.replace(path)
+    return True
+
+
+def migrate_legacy_core_config(path: Path) -> bool:
+    """Migrate only the exact paths written by the previous Jelly Stack default."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if len(lines) < 2:
+            raise ValueError("missing configuration body")
+        settings = json.loads("\n".join(lines[1:]))
+        if not isinstance(settings, dict):
+            raise ValueError("configuration body is not an object")
+    except (OSError, ValueError, json.JSONDecodeError):
+        raise SystemExit("Deluge core.conf existe, mas não pode ser validado.") from None
+
+    legacy_defaults = {
+        "download_location": "/data/downloads/complete",
+        "move_completed": False,
+        "move_completed_path": "/data/downloads/complete",
+    }
+    if any(settings.get(key) != value for key, value in legacy_defaults.items()):
+        return False
+
+    settings.update(
+        {
+            "download_location": "/data/downloads/incomplete",
+            "move_completed": True,
+            "move_completed_path": "/data/downloads/complete",
+        }
+    )
+
+    metadata = path.stat()
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    payload = lines[0] + "\n" + json.dumps(settings, sort_keys=True) + "\n"
+    temporary.write_text(payload, encoding="utf-8")
+    os.chmod(temporary, stat.S_IMODE(metadata.st_mode))
+    os.chown(temporary, metadata.st_uid, metadata.st_gid)
     temporary.replace(path)
     return True
 
@@ -51,8 +90,9 @@ def main() -> None:
             "sidebar_multiple_filters": True,
         },
     )
+    core_path = config_dir / "core.conf"
     core_created = write_deluge_config(
-        config_dir / "core.conf",
+        core_path,
         {
             "download_location": "/data/downloads/incomplete",
             "enabled_plugins": ["Label"],
@@ -65,6 +105,7 @@ def main() -> None:
             "listen_ports": [6881, 6881],
         },
     )
+    core_migrated = False if core_created else migrate_legacy_core_config(core_path)
 
     # Deluge Web authenticates with a password only; its built-in account is admin.
     # Existing configuration is never overwritten here. The bootstrap can migrate
@@ -81,7 +122,7 @@ def main() -> None:
             raise SystemExit("Deluge web.conf existe, mas não pode ser validado.") from None
     print(
         f"Deluge defaults: web.conf={'created' if web_created else 'preserved'}, "
-        f"core.conf={'created' if core_created else 'preserved'}",
+        f"core.conf={'created' if core_created else 'migrated' if core_migrated else 'preserved'}",
         file=__import__("sys").stderr,
     )
 
