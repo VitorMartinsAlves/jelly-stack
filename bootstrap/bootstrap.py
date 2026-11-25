@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+"""Idempotent first-boot provisioning for Jelly Stack."""
+
+from __future__ import annotations
+
+import copy
+import http.cookiejar
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Any
+
+
+USERNAME = os.environ.get("STACK_ADMIN_USERNAME", "admin")
+PASSWORD = os.environ["STACK_ADMIN_PASSWORD"]
+TIMEOUT = max(60, int(os.environ.get("BOOTSTRAP_TIMEOUT", "600")))
+CONFIG = Path(os.environ.get("CONFIG_ROOT", "/config"))
+SERVICES = {
+    "radarr": ("http://radarr:7878", "radarr", 7878, "/api/v3"),
+    "sonarr": ("http://sonarr:8989", "sonarr", 8989, "/api/v3"),
+    "prowlarr": ("http://prowlarr:9696", "prowlarr", 9696, "/api/v1"),
+}
+
+
+class ApiError(RuntimeError):
+    pass
+
+
+class Api:
+    def __init__(self, base: str, cookie_jar: http.cookiejar.CookieJar | None = None):
+        self.base = base.rstrip("/")
+        handlers: list[Any] = []
+        if cookie_jar is not None:
+            handlers.append(urllib.request.HTTPCookieProcessor(cookie_jar))
+        self.opener = urllib.request.build_opener(*handlers)
+
+    def request(
+        self,
+        path: str,
+        method: str = "GET",
+        data: Any | None = None,
+        headers: dict[str, str] | None = None,
+        params: list[tuple[str, str]] | None = None,
+    ) -> Any:
+        url = self.base + path
+        if params:
+            url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
+        request_headers = {"Accept": "application/json"}
+        request_headers.update(headers or {})
+        payload = None
+        if data is not None:
+            payload = json.dumps(data).encode("utf-8")
+            request_headers.setdefault("Content-Type", "application/json")
+        request = urllib.request.Request(
+            url, data=payload, headers=request_headers, method=method
+        )
+        try:
+            with self.opener.open(request, timeout=15) as response:
+                raw = response.read()
+                if not raw:
+                    return None
+                content_type = response.headers.get("Content-Type", "")
+                if "json" in content_type.lower() or raw[:1] in (b"{", b"["):
+                    return json.loads(raw.decode("utf-8"))
+                return raw.decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as error:
+            detail = error.read(2048).decode("utf-8", errors="replace")
+            raise ApiError(f"{method} {path} returned HTTP {error.code}: {detail[:400]}") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            raise ApiError(f"{method} {path} could not connect: {error}") from None
+
+
+def wait_until(label: str, callback, timeout: int = TIMEOUT):
+    deadline = time.monotonic() + timeout
+    last_error = "service did not become ready"
+    while time.monotonic() < deadline:
+        try:
+            result = callback()
+            if result is not None:
+                return result
+        except Exception as error:  # retry until a service is ready
+            last_error = str(error)
+        time.sleep(3)
+    raise ApiError(f"Timeout waiting for {label}: {last_error}")
+
+
+def read_api_key(service: str) -> str:
+    xml_path = CONFIG / service / "config.xml"
+
+    def load() -> str | None:
+        if not xml_path.exists():
+            return None
+        root = ET.parse(xml_path).getroot()
+        node = root.find("ApiKey")
+        value = node.text.strip() if node is not None and node.text else ""
+        return value or None
+
+    return wait_until(f"{service} API key", load)
+
+
+def arr_api(service: str, api_key: str) -> Api:
+    base, _, _, api_path = SERVICES[service]
+    api = Api(base)
+    api.headers = {"X-Api-Key": api_key}
+    return api
+
+
+def arr_request(api: Api, path: str, method: str = "GET", data: Any | None = None):
+    return api.request(path, method, data, getattr(api, "headers", {}))
+
+
+def ensure_root_folder(api: Api, path: str) -> None:
+    folders = arr_request(api, "/rootfolder")
+    if any(item.get("path", "").rstrip("/") == path.rstrip("/") for item in folders):
+        return
+    arr_request(api, "/rootfolder", "POST", {"path": path})
+
+
+def schema_object(api: Api, endpoint: str, implementation: str) -> dict:
+    schemas = arr_request(api, endpoint)
+    for item in schemas:
+        if str(item.get("implementation", "")).lower() == implementation.lower():
+            return copy.deepcopy(item)
+    raise ApiError(f"API schema does not expose implementation {implementation} at {endpoint}")
+
+
+def set_schema_fields(schema: dict, values: dict[str, Any]) -> dict:
+    fields = schema.get("fields")
+    if isinstance(fields, list):
+        found = set()
+        for field in fields:
+            name = str(field.get("name", ""))
+            if name in values:
+                field["value"] = values[name]
+                found.add(name)
+        missing = set(values) - found
+        if missing:
+            raise ApiError(f"Schema is missing required fields: {', '.join(sorted(missing))}")
+    elif isinstance(fields, dict):
+        fields.update(values)
+    else:
+        raise ApiError("Application schema has no configurable fields")
+    return schema
+
+
+def ensure_download_client(service: str, api: Api, password: str) -> None:
+    existing = arr_request(api, "/downloadclient")
+    if any(item.get("implementation") == "Deluge" for item in existing):
+        return
+    schema = schema_object(api, "/downloadclient/schema", "Deluge")
+    schema.update({"name": "Deluge", "enable": True, "protocol": "torrent", "priority": 1})
+    schema = set_schema_fields(
+        schema,
+        {
+            "host": "deluge",
+            "port": 8112,
+            "password": password,
+            "useSsl": False,
+            "urlBase": "",
+        },
+    )
+    arr_request(api, "/downloadclient/test", "POST", schema)
+    arr_request(api, "/downloadclient", "POST", schema)
+
+
+def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sonarr_key: str):
+    existing = arr_request(prowlarr, "/applications")
+    schemas = arr_request(prowlarr, "/applications/schema")
+    desired = (
+        ("Radarr", "http://radarr:7878", radarr_key),
+        ("Sonarr", "http://sonarr:8989", sonarr_key),
+    )
+    for implementation, base_url, key in desired:
+        if any(str(item.get("implementation", "")).lower() == implementation.lower() for item in existing):
+            continue
+        schema = next(
+            (copy.deepcopy(item) for item in schemas
+             if str(item.get("implementation", "")).lower() == implementation.lower()),
+            None,
+        )
+        if schema is None:
+            raise ApiError(f"Prowlarr schema does not expose {implementation}")
+        field_values = {
+            "name": implementation,
+            "baseUrl": base_url,
+            "prowlarrUrl": "http://prowlarr:9696",
+            "apiKey": key,
+        }
+        schema = set_schema_fields(schema, field_values)
+        schema.update({"name": implementation, "implementation": implementation, "enable": True})
+        arr_request(prowlarr, "/applications/test", "POST", schema)
+        arr_request(prowlarr, "/applications", "POST", schema)
+
+
+def jellyfin_auth_header(token: str = "") -> dict[str, str]:
+    auth = (
+        'MediaBrowser Client="Jelly Stack Bootstrap", Device="Docker", '
+        'DeviceId="jelly-stack-bootstrap", Version="1.0.0"'
+    )
+    if token:
+        auth += f', Token="{token}"'
+    return {"X-Emby-Authorization": auth}
+
+
+def ensure_jellyfin() -> tuple[str, str]:
+    jellyfin = Api("http://jellyfin:8096")
+    public = wait_until(
+        "Jellyfin",
+        lambda: jellyfin.request("/System/Info/Public"),
+    )
+    if not public.get("StartupWizardCompleted", False):
+        try:
+            jellyfin.request(
+                "/Startup/User",
+                "POST",
+                {"Name": USERNAME, "Password": PASSWORD},
+            )
+            jellyfin.request("/Startup/Complete", "POST", {})
+        except ApiError:
+            # Existing installations are preserved; authentication below decides
+            # whether their current administrator matches the requested account.
+            pass
+
+    def login():
+        return jellyfin.request(
+            "/Users/AuthenticateByName",
+            "POST",
+            {"Username": USERNAME, "Pw": PASSWORD},
+            jellyfin_auth_header(),
+        )
+
+    authenticated = wait_until("Jellyfin administrator login", login)
+    token = authenticated.get("AccessToken")
+    user_id = (authenticated.get("User") or {}).get("Id")
+    if not token or not user_id:
+        raise ApiError("Jellyfin authentication did not return an administrator token")
+
+    headers = jellyfin_auth_header(token)
+    folders = jellyfin.request("/Library/VirtualFolders", headers=headers)
+    existing_names = {str(folder.get("Name", "")).casefold() for folder in folders}
+    for name, kind, path in (
+        ("Movies", "movies", "/media/movies"),
+        ("TV Shows", "tvshows", "/media/tv"),
+    ):
+        if name.casefold() in existing_names:
+            continue
+        jellyfin.request(
+            "/Library/VirtualFolders",
+            "POST",
+            {},
+            headers,
+            [
+                ("name", name),
+                ("collectionType", kind),
+                ("paths", path),
+                ("refreshLibrary", "false"),
+            ],
+        )
+    return token, user_id
+
+
+def seerr_login() -> tuple[Api, http.cookiejar.CookieJar]:
+    jar = http.cookiejar.CookieJar()
+    seerr = Api("http://seerr:5055/api/v1", jar)
+
+    def get_public():
+        return seerr.request("/settings/public")
+
+    public = wait_until("Seerr", get_public)
+    payload: dict[str, Any] = {"username": USERNAME, "password": PASSWORD}
+    if not public.get("initialized", False):
+        payload.update(
+            {
+                "hostname": "jellyfin",
+                "port": 8096,
+                "useSsl": False,
+                "serverType": 2,
+            }
+        )
+    seerr.request("/auth/jellyfin", "POST", payload)
+    return seerr, jar
+
+
+def first_profile(response: dict, key: str = "profiles") -> dict:
+    values = response.get(key) or []
+    if not values:
+        raise ApiError(f"Seerr did not receive any {key} from the service")
+    return values[0]
+
+
+def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
+    radarr_instances = seerr.request("/settings/radarr")
+    if not radarr_instances:
+        test = seerr.request(
+            "/settings/radarr/test",
+            "POST",
+            {"hostname": "radarr", "port": 7878, "apiKey": radarr_key, "useSsl": False, "baseUrl": ""},
+        )
+        profile = first_profile(test)
+        seerr.request(
+            "/settings/radarr",
+            "POST",
+            {
+                "name": "Radarr",
+                "hostname": "radarr",
+                "port": 7878,
+                "apiKey": radarr_key,
+                "useSsl": False,
+                "baseUrl": "",
+                "activeProfileId": profile["id"],
+                "activeProfileName": profile["name"],
+                "activeDirectory": "/data/media/movies",
+                "is4k": False,
+                "minimumAvailability": "released",
+                "isDefault": True,
+                "syncEnabled": True,
+            },
+        )
+
+    sonarr_instances = seerr.request("/settings/sonarr")
+    if not sonarr_instances:
+        test = seerr.request(
+            "/settings/sonarr/test",
+            "POST",
+            {"hostname": "sonarr", "port": 8989, "apiKey": sonarr_key, "useSsl": False, "baseUrl": ""},
+        )
+        profile = first_profile(test)
+        payload: dict[str, Any] = {
+            "name": "Sonarr",
+            "hostname": "sonarr",
+            "port": 8989,
+            "apiKey": sonarr_key,
+            "useSsl": False,
+            "baseUrl": "",
+            "activeProfileId": profile["id"],
+            "activeProfileName": profile["name"],
+            "activeDirectory": "/data/media/tv",
+            "is4k": False,
+            "enableSeasonFolders": True,
+            "isDefault": True,
+            "syncEnabled": True,
+        }
+        languages = test.get("languageProfiles") or []
+        if languages:
+            payload["activeLanguageProfileId"] = languages[0]["id"]
+        seerr.request("/settings/sonarr", "POST", payload)
+
+    public = seerr.request("/settings/public")
+    if not public.get("initialized", False):
+        seerr.request("/settings/initialize", "POST", {})
+
+
+def verify_deluge(password: str) -> None:
+    api = Api("http://deluge:8112")
+    result = api.request(
+        "/json",
+        "POST",
+        {"method": "auth.login", "params": [password], "id": 1},
+    )
+    if not isinstance(result, dict) or result.get("result") is not True:
+        raise ApiError("Deluge WebUI rejected the configured password")
+
+
+def main() -> None:
+    jellyfin_token, _ = ensure_jellyfin()
+
+    radarr_key = read_api_key("radarr")
+    sonarr_key = read_api_key("sonarr")
+    prowlarr_key = read_api_key("prowlarr")
+
+    radarr = arr_api("radarr", radarr_key)
+    sonarr = arr_api("sonarr", sonarr_key)
+    prowlarr = arr_api("prowlarr", prowlarr_key)
+
+    wait_until("Radarr API", lambda: arr_request(radarr, "/system/status"))
+    wait_until("Sonarr API", lambda: arr_request(sonarr, "/system/status"))
+    wait_until("Prowlarr API", lambda: arr_request(prowlarr, "/system/status"))
+
+    ensure_root_folder(radarr, "/data/media/movies")
+    ensure_root_folder(sonarr, "/data/media/tv")
+    ensure_download_client("radarr", radarr, PASSWORD)
+    ensure_download_client("sonarr", sonarr, PASSWORD)
+    ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)
+
+    wait_until("Deluge WebUI", lambda: verify_deluge(PASSWORD) or True)
+    seerr, _ = seerr_login()
+    configure_seerr(seerr, radarr_key, sonarr_key)
+
+    # Output is intentionally restricted to the credentials summary. Never log
+    # API keys, tokens, request payloads, or service response bodies here.
+    print(f"Jellyfin: {USERNAME} / {PASSWORD}")
+    print(f"Radarr: {USERNAME} / {PASSWORD}")
+    print(f"Sonarr: {USERNAME} / {PASSWORD}")
+    print(f"Prowlarr: {USERNAME} / {PASSWORD}")
+    print(f"Seerr: {USERNAME} / {PASSWORD} (conta Jellyfin)")
+    print(f"Deluge: usuário não utilizado / {PASSWORD}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print(f"BOOTSTRAP ERROR: {error}", file=sys.stderr)
+        raise SystemExit(1)
