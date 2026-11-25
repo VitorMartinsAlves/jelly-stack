@@ -56,6 +56,14 @@ sed 's/^WEB_BIND_IP=.*/WEB_BIND_IP=999.1.1.1/' \
   "$TMP_DIR/valid.env" > "$TMP_DIR/invalid-ip.env"
 expect_fail "IP fora do intervalo" "$TMP_DIR/invalid-ip.env"
 
+sed 's/^VPN_SERVICE_PROVIDER=.*/VPN_SERVICE_PROVIDER=CHANGE_ME/' \
+  "$TMP_DIR/valid.env" > "$TMP_DIR/missing-provider.env"
+expect_fail "provedor VPN não configurado" "$TMP_DIR/missing-provider.env"
+
+sed 's/^PGID=.*/PGID=not-a-number/' \
+  "$TMP_DIR/valid.env" > "$TMP_DIR/invalid-pgid.env"
+expect_fail "PGID não numérico" "$TMP_DIR/invalid-pgid.env"
+
 cat > "$TMP_DIR/valid-openvpn.env" <<'EOF'
 VPN_SERVICE_PROVIDER=protonvpn
 VPN_TYPE=openvpn
