@@ -221,6 +221,7 @@ services:
     logging: *default-logging
 
   bootstrap:
+    profiles: ["bootstrap"]
     image: python:3.12-alpine
     container_name: jelly-bootstrap
     entrypoint: ["python3", "/bootstrap/bootstrap.py"]
