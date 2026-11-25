@@ -16,24 +16,15 @@ O bootstrap é idempotente: pode ser executado novamente sem recriar usuários, 
 
 **Indexadores não são adicionados automaticamente.** Cada usuário precisa escolher os indexadores adequados e inserir credenciais quando o provedor exigir. Não existe uma lista universal que funcione para todas as regiões e contas.
 
-## Credenciais padrão
+## Credenciais administrativas
 
-O arquivo .env.example já vem com estas credenciais:
+O usuário administrativo inicial é `admin`. O arquivo `.env.example` usa o marcador `CHANGE_ME` para a senha. Substitua-o por uma senha exclusiva com pelo menos 10 caracteres antes de executar o deploy; o validador impede a instalação enquanto o marcador não for trocado.
 
-| Aplicativo | Usuário | Senha |
-|---|---|---|
-| Jellyfin | admin | Jelly071099@ |
-| Radarr | admin | Jelly071099@ |
-| Sonarr | admin | Jelly071099@ |
-| Prowlarr | admin | Jelly071099@ |
-| Seerr | admin | Jelly071099@ (autenticação Jellyfin) |
-| Deluge | admin | Jelly071099@ |
+O Deluge WebUI usa a conta interna `admin`; sua API de autenticação recebe somente a senha. O Seerr autentica usando a conta Jellyfin, portanto não cria uma senha independente. O e-mail do proprietário começa como `admin@localhost`; substitua `SEERR_ADMIN_EMAIL` por um endereço real caso use notificações por e-mail.
 
-O Deluge WebUI usa a conta interna admin; sua API de autenticação recebe somente a senha. O Seerr autentica usando a conta Jellyfin, portanto não cria uma senha independente. O e-mail do proprietário começa como admin@localhost; substitua SEERR_ADMIN_EMAIL por um endereço real caso use notificações por e-mail.
+Defina `STACK_ADMIN_USERNAME` e `STACK_ADMIN_PASSWORD` no `.env` antes do primeiro deploy. A senha deve ser exclusiva e ter pelo menos 10 caracteres.
 
-Altere STACK_ADMIN_USERNAME e STACK_ADMIN_PASSWORD no .env antes do primeiro deploy quando quiser usar outras credenciais. A senha deve ter pelo menos 10 caracteres.
-
-> A senha padrão fica visível para quem tem acesso ao repositório. Mantenha o repositório privado, proteja o .env e troque a senha depois da instalação. O deploy aplica permissão 600 ao .env; ele não é versionado pelo Git.
+> Proteja o arquivo `.env`: o deploy aplica permissão `600` e ele não é versionado pelo Git.
 
 ## Requisitos
 

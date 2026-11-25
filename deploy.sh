@@ -62,6 +62,7 @@ mkdir -p \
   "$ROOT/config/deluge" \
   "$ROOT/config/jellyfin/cache" \
   "$ROOT/backups"
+chmod 700 "$ROOT/backups"
 
 # Cria e ajusta somente os diretórios usados pela stack. Não faz chown recursivo
 # na biblioteca: DATA_ROOT pode apontar para um disco com arquivos existentes.

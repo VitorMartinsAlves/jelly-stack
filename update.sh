@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
@@ -43,6 +44,7 @@ DATA_PATH="$(realpath -m -- "$DATA_PATH")"
 
 bash "$ROOT/scripts/compose.sh" config -q
 mkdir -p backups
+chmod 700 backups
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$ROOT/backups/config-$STAMP.tar.gz"
