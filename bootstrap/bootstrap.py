@@ -175,7 +175,10 @@ def ensure_download_client(service: str, api: Api, password: str) -> None:
     schema = set_schema_fields(
         schema,
         deluge_values,
-        required={"host", "port", "password"},
+        required={
+            "host", "port", "password",
+            "movieCategory" if service == "radarr" else "tvCategory",
+        },
     )
     arr_request(api, "/downloadclient/test", "POST", schema)
     arr_request(api, "/downloadclient", "POST", schema)
@@ -206,7 +209,12 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
             "authPassword": PASSWORD,
         }
         schema = set_schema_fields(
-            schema, field_values, required={"baseUrl", "apiKey"}
+            schema,
+            field_values,
+            required={
+                "baseUrl", "prowlarrUrl", "apiKey",
+                "authUsername", "authPassword",
+            },
         )
         schema.update({"name": implementation, "implementation": implementation, "enable": True})
         arr_request(prowlarr, "/applications/test", "POST", schema)
