@@ -1,14 +1,14 @@
 # Jelly Stack — VPS
 
-Stack Docker Compose com Seerr, Radarr, Sonarr, Prowlarr, Deluge, Gluetun e Jellyfin.
+Stack Docker Compose com Seerr, Radarr, Sonarr, Prowlarr, Deluge e Jellyfin. O modo padrão funciona sem VPN; o Gluetun é opcional e pode ser ativado depois.
 
 ## Serviços
 
 - **Seerr:** solicitações de filmes e séries.
 - **Radarr / Sonarr:** gerenciamento de filmes e séries.
 - **Prowlarr:** gerenciamento de indexadores.
-- **Deluge:** cliente de download, compartilhando exclusivamente a rede do Gluetun.
-- **Gluetun:** túnel VPN, healthcheck e kill switch para o Deluge.
+- **Deluge:** cliente de download, usando diretamente a rede Docker no modo padrão.
+- **Gluetun (opcional):** túnel VPN e kill switch exclusivo para o Deluge.
 - **Jellyfin:** biblioteca e streaming.
 
 Os serviços usam `restart: unless-stopped`. Configurações e dados ficam em diretórios persistentes. Os painéis administrativos são publicados em `127.0.0.1` por padrão.
@@ -17,7 +17,7 @@ Os serviços usam `restart: unless-stopped`. Configurações e dados ficam em di
 
 - VPS Linux x86-64 ou ARM64 com Docker Engine e Docker Compose plugin.
 - Espaço em disco suficiente para downloads e biblioteca.
-- Provedor/plano VPN compatível com Gluetun e que permita P2P se esse uso for necessário.
+- Para ativar VPN posteriormente, um provedor compatível com Gluetun; para tráfego P2P, o plano precisa permitir esse tipo de conexão.
 - Para transcodificação, CPU suficiente na VPS. Este compose não presume GPU.
 
 ## Instalação
@@ -36,12 +36,7 @@ Os serviços usam `restart: unless-stopped`. Configurações e dados ficam em di
    nano .env
    ```
 
-3. Preencha os dados da VPN:
-   - `VPN_SERVICE_PROVIDER`: identificador do provedor conforme a documentação do Gluetun.
-   - `VPN_TYPE`: `wireguard` ou `openvpn`.
-   - WireGuard: `WIREGUARD_PRIVATE_KEY` e, quando exigido pelo provedor, `WIREGUARD_ADDRESSES`.
-   - OpenVPN: `OPENVPN_USER` e `OPENVPN_PASSWORD`.
-   - `VPN_SERVER_COUNTRIES`: país/região disponível no seu plano. Ajuste se o provedor não tiver servidores no Brasil.
+3. O padrão já é o modo sem VPN (`VPN_ENABLED=false`). Você não precisa preencher credenciais de VPN para testar a stack.
 
 4. Confira seu usuário/grupo no host:
 
@@ -63,7 +58,7 @@ O deploy valida o arquivo de ambiente, cria as pastas, corrige as configuraçõe
 
 ## Acesso seguro aos painéis
 
-Por padrão, os painéis só escutam no loopback da VPS. Na sua máquina, abra um túnel SSH:
+Por padrão, os painéis (incluindo a WebUI do Deluge) só escutam no loopback da VPS. Na sua máquina, abra um túnel SSH:
 
 ```bash
 ssh \
@@ -87,13 +82,34 @@ Com o túnel aberto:
 | Deluge | http://127.0.0.1:8112 |
 | Jellyfin | http://127.0.0.1:8096 |
 
-Para acessar usando Tailscale, instale e conecte o Tailscale no host da VPS e altere `WEB_BIND_IP` no `.env` para o IP Tailscale da VPS (100.x.y.z). Recrie os serviços:
-
-```bash
-sudo docker compose --env-file .env up -d
-```
+Para acessar usando Tailscale, instale e conecte o Tailscale no host da VPS e altere `WEB_BIND_IP` no `.env` para o IP Tailscale da VPS (100.x.y.z). Recrie os serviços com `sudo bash ./deploy.sh`.
 
 Não use `WEB_BIND_IP=0.0.0.0` sem firewall e proxy HTTPS. Nunca exponha o Deluge WebUI diretamente à internet.
+
+## Ativar VPN posteriormente
+
+A VPN é opcional. Quando você tiver um provedor compatível com Gluetun e com P2P habilitado, configure no arquivo `.env`:
+
+```dotenv
+VPN_ENABLED=true
+VPN_SERVICE_PROVIDER=protonvpn
+VPN_TYPE=wireguard
+VPN_SERVER_COUNTRIES=Netherlands
+WIREGUARD_PRIVATE_KEY=SUA_CHAVE
+WIREGUARD_ADDRESSES=SEU_ENDERECO
+```
+
+Execute novamente:
+
+```bash
+sudo bash ./deploy.sh
+```
+
+O deploy seleciona automaticamente `compose.vpn.yaml`. Apenas Deluge compartilhará a rede do Gluetun; Jellyfin, Seerr, Radarr, Sonarr e Prowlarr continuarão fora do túnel.
+
+Quando a VPN estiver ativa, altere o host do cliente Deluge nas configurações de Radarr e Sonarr de `deluge` para `gluetun`. A porta continua sendo `8112`.
+
+Para voltar ao modo direto, altere `VPN_ENABLED=false` e execute novamente o deploy.
 
 ## Configuração inicial dos aplicativos
 
@@ -104,13 +120,13 @@ Entre no Deluge e altere a senha padrão da WebUI na primeira utilização. Conf
 - Incomplete: `/data/downloads/incomplete`
 - Completed: `/data/downloads/complete`
 
-O container LinuxServer usa `/downloads` como diretório padrão inicial; altere os diretórios no Deluge para os caminhos compartilhados acima. Não publique as portas de peers do Deluge no host sem configurar também o encaminhamento de porta no provedor VPN. A disponibilidade e a porta encaminhada dependem do provedor.
+O container LinuxServer usa `/downloads` como diretório padrão inicial; altere os diretórios no Deluge para os caminhos compartilhados acima. A WebUI é publicada apenas em `WEB_BIND_IP` (127.0.0.1 por padrão). Não exponha essa porta diretamente à internet.
 
 ### Radarr
 
 - Root Folder: `/data/media/movies`
 - Download client: Deluge
-- Host: `gluetun`
+- Host: `deluge`
 - Port: `8112`
 - Categoria: `movies`
 - Completed Download Folder: `/data/downloads/complete`
@@ -166,13 +182,13 @@ Para usar um disco separado, configure `DATA_ROOT` com o caminho absoluto montad
 Status:
 
 ```bash
-sudo docker compose --env-file .env ps
+sudo bash ./scripts/compose.sh ps
 ```
 
 Logs:
 
 ```bash
-sudo docker compose --env-file .env logs -f --tail=100
+sudo bash ./scripts/compose.sh logs -f --tail=100
 ```
 
 Atualizar imagens com backup das configurações e do ambiente:
@@ -188,15 +204,15 @@ O update interrompe os containers durante o backup para reduzir o risco de cópi
 O GitHub Actions executa em push e pull request:
 
 - validação de sintaxe Bash e ShellCheck;
-- testes positivos/negativos do validador de `.env`;
-- renderização do Compose com dados fictícios;
-- testes estruturais de isolamento do Deluge, healthcheck do Gluetun, portas em loopback e montagem somente leitura do Jellyfin.
+- testes positivos/negativos do validador de `.env`, incluindo modo direto sem credenciais VPN;
+- renderização e testes estruturais do Compose sem VPN e com o overlay opcional do Gluetun;
+- verificação das portas em loopback, dos volumes compartilhados e da montagem somente leitura do Jellyfin.
 
 A CI valida a configuração, mas não inicia downloads nem estabelece uma VPN real.
 
 ## Observações
 
-- Somente o Deluge usa a VPN. Seerr, Radarr, Sonarr, Prowlarr e Jellyfin usam a rede normal da VPS, conforme o diagrama original.
-- O Gluetun possui healthcheck; o Deluge aguarda o estado saudável antes de iniciar. Se o túnel falhar, o firewall do Gluetun bloqueia a saída do container roteado.
+- **Sem VPN:** Deluge usa diretamente a rede da VPS; o IP público da VPS fica visível aos peers P2P.
+- **Com VPN:** somente Deluge passa pelo Gluetun; os demais containers continuam usando a rede normal da VPS. O Gluetun tem healthcheck e kill switch; Deluge aguarda o túnel ficar saudável antes de iniciar.
 - A instalação não inclui indexadores nem conteúdo. Configure apenas fontes e conteúdos aos quais você tenha direito de acesso.
 - A primeira configuração dos aplicativos ainda precisa ser feita uma vez pelas interfaces web.
