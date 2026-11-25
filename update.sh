@@ -60,13 +60,13 @@ tar -czf "$BACKUP_TMP" --exclude='config/jellyfin/cache' -C "$ROOT" config .env
 tar -tzf "$BACKUP_TMP" >/dev/null
 chmod 600 "$BACKUP_TMP"
 mv "$BACKUP_TMP" "$BACKUP"
-docker compose --env-file .env start
+bash "$ROOT/scripts/compose.sh" start
 trap - EXIT
 
 find backups -type f -name 'config-*.tar.gz' -mtime +21 -delete
 
 bash "$ROOT/scripts/compose.sh" pull
-bash "$ROOT/scripts/compose.sh" up -d
+bash "$ROOT/scripts/compose.sh" up -d --remove-orphans
 bash "$ROOT/scripts/compose.sh" ps
 
 printf '\nAtualização concluída. Backup salvo em %s\n' "$BACKUP"
