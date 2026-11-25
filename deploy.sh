@@ -21,7 +21,7 @@ if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
   systemctl enable --now docker
 fi
 docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
-[[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure the environment."
+[[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure o ambiente."
 
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env"
 
@@ -86,7 +86,7 @@ chown -R "1000:1000" "$ROOT/config/seerr"
 chmod 600 .env
 
 bash "$ROOT/scripts/compose.sh" pull
-bash "$ROOT/scripts/compose.sh" up -d
+bash "$ROOT/scripts/compose.sh" up -d --remove-orphans
 bash "$ROOT/scripts/compose.sh" ps
 
 printf '\nStack iniciada. Consulte README.md para acesso e configuração dos aplicativos.\n'
