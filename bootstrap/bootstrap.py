@@ -111,7 +111,7 @@ def read_api_key(service: str) -> str:
 
 def arr_api(service: str, api_key: str) -> Api:
     base, _, _, api_path = SERVICES[service]
-    api = Api(base)
+    api = Api(f"{base}{api_path}")
     api.headers = {"X-Api-Key": api_key}
     return api
 
