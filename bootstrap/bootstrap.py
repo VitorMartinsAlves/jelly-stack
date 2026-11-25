@@ -161,15 +161,20 @@ def ensure_download_client(service: str, api: Api, password: str) -> None:
         return
     schema = schema_object(api, "/downloadclient/schema", "Deluge")
     schema.update({"name": "Deluge", "enable": True, "protocol": "torrent", "priority": 1})
+    deluge_values = {
+        "host": DELUGE_HOST,
+        "port": 8112,
+        "password": password,
+        "useSsl": False,
+        "urlBase": "",
+    }
+    if service == "radarr":
+        deluge_values["movieCategory"] = "radarr"
+    else:
+        deluge_values["tvCategory"] = "tv-sonarr"
     schema = set_schema_fields(
         schema,
-        {
-            "host": DELUGE_HOST,
-            "port": 8112,
-            "password": password,
-            "useSsl": False,
-            "urlBase": "",
-        },
+        deluge_values,
         required={"host", "port", "password"},
     )
     arr_request(api, "/downloadclient/test", "POST", schema)
@@ -197,6 +202,8 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
             "baseUrl": base_url,
             "prowlarrUrl": "http://prowlarr:9696",
             "apiKey": key,
+            "authUsername": USERNAME,
+            "authPassword": PASSWORD,
         }
         schema = set_schema_fields(
             schema, field_values, required={"baseUrl", "apiKey"}
