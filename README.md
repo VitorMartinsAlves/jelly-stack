@@ -52,7 +52,7 @@ Os serviços usam `restart: unless-stopped`. Configurações e dados ficam em di
    sudo bash ./deploy.sh
    ```
 
-O deploy valida o arquivo de ambiente, cria as pastas, corrige as configurações por UID/GID (LinuxServer/Jellyfin conforme PUID/PGID e Seerr em 1000:1000), ajusta apenas os diretórios novos de mídia/download, baixa as imagens e inicia os containers.
+O deploy valida o arquivo de ambiente, seleciona automaticamente o Compose direto ou o overlay de VPN, cria as pastas, corrige as configurações por UID/GID, ajusta apenas os diretórios novos de mídia/download, baixa as imagens e inicia os containers.
 
 **Importante sobre permissões:** o Seerr oficial é executado explicitamente como UID/GID 1000, independentemente de `PUID/PGID`; o instalador mantém a pasta `config/seerr` com esse proprietário. Os demais serviços recebem a identidade configurada em `PUID/PGID`. O instalador não executa `chown -R` na biblioteca. Isso evita mudar a propriedade de todos os arquivos de um disco já existente. Se `DATA_ROOT` apontar para uma biblioteca antiga, garanta que o UID/GID definidos em `PUID/PGID` tenham permissão de leitura/escrita nos diretórios e arquivos usados pelo Radarr/Sonarr. Não use `DATA_ROOT=/`.
 
@@ -135,7 +135,7 @@ O container LinuxServer usa `/downloads` como diretório padrão inicial; altere
 
 - Root Folder: `/data/media/tv`
 - Download client: Deluge
-- Host: `gluetun`
+- Host: `deluge`
 - Port: `8112`
 - Categoria: `tv`
 - Completed Download Folder: `/data/downloads/complete`
