@@ -192,6 +192,7 @@ services:
       TZ: ${TZ:-America/Sao_Paulo}
       PORT: "5055"
       LOG_LEVEL: info
+      SEERR_ADMIN_EMAIL: ${SEERR_ADMIN_EMAIL:-admin@localhost}
     volumes:
       - type: bind
         source: ./config/seerr
