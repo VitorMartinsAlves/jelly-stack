@@ -228,6 +228,7 @@ services:
       STACK_ADMIN_USERNAME: ${STACK_ADMIN_USERNAME:-admin}
       STACK_ADMIN_PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
       BOOTSTRAP_TIMEOUT: ${BOOTSTRAP_TIMEOUT:-600}
+      VPN_ENABLED: ${VPN_ENABLED:-false}
       CONFIG_ROOT: /config
     volumes:
       - type: bind
