@@ -68,6 +68,17 @@ find backups -type f -name 'config-*.tar.gz' -mtime +21 -delete
 
 bash "$ROOT/scripts/compose.sh" pull
 bash "$ROOT/scripts/compose.sh" up -d --remove-orphans
+
+# Reconcile service integrations after image or environment updates. Credentials
+# are intentionally discarded here; only failures are surfaced.
+bootstrap_stderr="$(mktemp)"
+trap 'rm -f "$bootstrap_stderr"' EXIT
+if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps bootstrap \
+  >/dev/null 2>"$bootstrap_stderr"; then
+  cat "$bootstrap_stderr" >&2
+  fail "A stack foi atualizada, mas o bootstrap de integrações falhou. O backup está em $BACKUP."
+fi
+
 bash "$ROOT/scripts/compose.sh" ps
 
 printf '\nAtualização concluída. Backup salvo em %s\n' "$BACKUP"
