@@ -101,7 +101,10 @@ stack_username="${stack_username:-admin}"
 [[ -n "$stack_username" && "$stack_username" != *[[:space:]]* ]] || fail "STACK_ADMIN_USERNAME deve ser um nome sem espaços."
 [[ -n "$stack_password" && "$stack_password" != "CHANGE_ME" && ${#stack_password} -ge 10 ]] || fail "STACK_ADMIN_PASSWORD deve conter pelo menos 10 caracteres e não pode ser CHANGE_ME."
 bootstrap_timeout="${bootstrap_timeout:-600}"
-[[ "$bootstrap_timeout" =~ ^[0-9]+$ ]] && (( bootstrap_timeout >= 60 && bootstrap_timeout <= 3600 )) || fail "BOOTSTRAP_TIMEOUT deve ser um inteiro entre 60 e 3600 segundos."
+if [[ ! "$bootstrap_timeout" =~ ^[0-9]+$ ]] ||
+   (( bootstrap_timeout < 60 || bootstrap_timeout > 3600 )); then
+  fail "BOOTSTRAP_TIMEOUT deve ser um inteiro entre 60 e 3600 segundos."
+fi
 
 pu_id="${pu_id:-1000}"
 pg_id="${pg_id:-1000}"
