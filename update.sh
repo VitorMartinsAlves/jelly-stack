@@ -19,6 +19,22 @@ docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuá
 [[ -f .env ]] || fail "Arquivo .env não encontrado."
 
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env"
+
+read_env() {
+  local key="$1"
+  sed -n "s/^${key}=//p" .env | head -n 1 | tr -d '\r'
+}
+
+DATA_ROOT="$(read_env DATA_ROOT)"
+DATA_ROOT="${DATA_ROOT:-./data}"
+if [[ "$DATA_ROOT" = /* ]]; then
+  DATA_PATH="$DATA_ROOT"
+else
+  DATA_PATH="$ROOT/$DATA_ROOT"
+fi
+DATA_PATH="$(realpath -m -- "$DATA_PATH")"
+[[ "$DATA_PATH" != "/" ]] || fail "DATA_ROOT não pode ser o diretório raiz do sistema."
+
 docker compose --env-file .env config -q
 mkdir -p backups
 

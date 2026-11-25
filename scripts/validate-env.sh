@@ -9,10 +9,48 @@ fail() {
 }
 
 [[ -f "$ENV_FILE" ]] || fail "Arquivo de ambiente não encontrado: $ENV_FILE"
+command -v realpath >/dev/null 2>&1 || fail "realpath não encontrado. Instale o pacote coreutils."
+
+# Não use "source" em .env: o arquivo contém segredos e não deve executar shell.
+# Também rejeitamos chaves duplicadas para evitar divergência entre este validador
+# e a interpretação do Docker Compose.
+if ! awk '
+  {
+    sub(/\r$/, "")
+    if ($0 ~ /^[[:space:]]*$/ || $0 ~ /^[[:space:]]*#/) next
+    if ($0 !~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
+      printf "ERRO: linha %d do arquivo de ambiente tem formato inválido. Use CHAVE=VALOR.\n", NR > "/dev/stderr"
+      exit 1
+    }
+    key = $0
+    sub(/=.*/, "", key)
+    if (seen[key]++) {
+      printf "ERRO: chave duplicada no arquivo de ambiente: %s\n", key > "/dev/stderr"
+      exit 1
+    }
+  }
+' "$ENV_FILE"; then
+  fail "Corrija o formato do arquivo de ambiente."
+fi
 
 read_env() {
   local key="$1"
-  sed -n "s/^${key}=//p" "$ENV_FILE" | head -n 1 | tr -d '\r'
+  awk -v wanted="$key" '
+    BEGIN { FS = "=" }
+    $1 == wanted {
+      sub(/^[^=]*=/, "")
+      sub(/\r$/, "")
+      print
+      exit
+    }
+  ' "$ENV_FILE"
+}
+
+valid_id() {
+  local value="$1"
+  [[ "$value" =~ ^(0|[1-9][0-9]*)$ ]] || return 1
+  (("${#value}" <= 10)) || return 1
+  (( 10#$value <= 2147483647 ))
 }
 
 provider="$(read_env VPN_SERVICE_PROVIDER)"
@@ -20,17 +58,24 @@ vpn_type="$(read_env VPN_TYPE)"
 wg_key="$(read_env WIREGUARD_PRIVATE_KEY)"
 openvpn_user="$(read_env OPENVPN_USER)"
 openvpn_password="$(read_env OPENVPN_PASSWORD)"
+openvpn_protocol="$(read_env OPENVPN_PROTOCOL)"
 pu_id="$(read_env PUID)"
 pg_id="$(read_env PGID)"
 bind_ip="$(read_env WEB_BIND_IP)"
+data_root="$(read_env DATA_ROOT)"
 
 [[ -n "$provider" && "$provider" != "CHANGE_ME" ]] || fail "Preencha VPN_SERVICE_PROVIDER."
+
 case "${vpn_type:-wireguard}" in
   wireguard)
     [[ -n "$wg_key" && "$wg_key" != "CHANGE_ME" ]] || fail "Preencha WIREGUARD_PRIVATE_KEY para WireGuard."
     ;;
   openvpn)
     [[ -n "$openvpn_user" && -n "$openvpn_password" ]] || fail "Preencha OPENVPN_USER e OPENVPN_PASSWORD para OpenVPN."
+    case "${openvpn_protocol:-udp}" in
+      udp|tcp) ;;
+      *) fail "OPENVPN_PROTOCOL deve ser udp ou tcp." ;;
+    esac
     ;;
   *)
     fail "VPN_TYPE deve ser wireguard ou openvpn."
@@ -39,14 +84,25 @@ esac
 
 pu_id="${pu_id:-1000}"
 pg_id="${pg_id:-1000}"
-[[ "$pu_id" =~ ^[0-9]+$ ]] || fail "PUID deve ser um número inteiro não negativo."
-[[ "$pg_id" =~ ^[0-9]+$ ]] || fail "PGID deve ser um número inteiro não negativo."
+valid_id "$pu_id" || fail "PUID deve ser um inteiro entre 0 e 2147483647, sem zeros à esquerda."
+valid_id "$pg_id" || fail "PGID deve ser um inteiro entre 0 e 2147483647, sem zeros à esquerda."
 
 bind_ip="${bind_ip:-127.0.0.1}"
-[[ "$bind_ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || fail "WEB_BIND_IP deve ser um endereço IPv4."
+[[ "$bind_ip" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]] || fail "WEB_BIND_IP deve ser um endereço IPv4 válido."
 IFS='.' read -r -a octets <<< "$bind_ip"
 for octet in "${octets[@]}"; do
-  (( 10#$octet <= 255 )) || fail "WEB_BIND_IP contém um octeto maior que 255."
+  (( octet <= 255 )) || fail "WEB_BIND_IP contém um octeto maior que 255."
 done
+
+# Evita que uma configuração acidental monte todo o filesystem do host em /data.
+data_root="${data_root:-./data}"
+env_dir="$(cd "$(dirname "$ENV_FILE")" && pwd -P)"
+if [[ "$data_root" = /* ]]; then
+  data_path="$data_root"
+else
+  data_path="$env_dir/$data_root"
+fi
+data_path="$(realpath -m -- "$data_path")"
+[[ "$data_path" != "/" ]] || fail "DATA_ROOT não pode resolver para o diretório raiz do sistema."
 
 printf 'Configuração de ambiente válida.\n'

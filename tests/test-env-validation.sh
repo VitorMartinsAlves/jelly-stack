@@ -52,9 +52,17 @@ sed 's/^PUID=.*/PUID=not-a-number/' \
   "$TMP_DIR/valid.env" > "$TMP_DIR/invalid-puid.env"
 expect_fail "PUID não numérico" "$TMP_DIR/invalid-puid.env"
 
+sed 's/^PUID=.*/PUID=2147483648/' \
+  "$TMP_DIR/valid.env" > "$TMP_DIR/out-of-range-puid.env"
+expect_fail "PUID fora do intervalo aceito" "$TMP_DIR/out-of-range-puid.env"
+
 sed 's/^WEB_BIND_IP=.*/WEB_BIND_IP=999.1.1.1/' \
   "$TMP_DIR/valid.env" > "$TMP_DIR/invalid-ip.env"
 expect_fail "IP fora do intervalo" "$TMP_DIR/invalid-ip.env"
+
+sed 's/^WEB_BIND_IP=.*/WEB_BIND_IP=127.000.0.1/' \
+  "$TMP_DIR/valid.env" > "$TMP_DIR/leading-zero-ip.env"
+expect_fail "IP com zeros à esquerda" "$TMP_DIR/leading-zero-ip.env"
 
 sed 's/^VPN_SERVICE_PROVIDER=.*/VPN_SERVICE_PROVIDER=CHANGE_ME/' \
   "$TMP_DIR/valid.env" > "$TMP_DIR/missing-provider.env"
@@ -64,15 +72,34 @@ sed 's/^PGID=.*/PGID=not-a-number/' \
   "$TMP_DIR/valid.env" > "$TMP_DIR/invalid-pgid.env"
 expect_fail "PGID não numérico" "$TMP_DIR/invalid-pgid.env"
 
+cat >> "$TMP_DIR/valid.env" <<'EOF'
+VPN_SERVICE_PROVIDER=CHANGE_ME
+EOF
+expect_fail "chave duplicada" "$TMP_DIR/valid.env"
+
+write_wireguard_env "$TMP_DIR/malformed.env"
+printf 'linha sem sinal de igualdade\n' >> "$TMP_DIR/malformed.env"
+expect_fail "linha malformada" "$TMP_DIR/malformed.env"
+
+write_wireguard_env "$TMP_DIR/root-data.env"
+sed -i 's|^DATA_ROOT=.*|DATA_ROOT=/|' "$TMP_DIR/root-data.env"
+expect_fail "DATA_ROOT apontando para /" "$TMP_DIR/root-data.env"
+
 cat > "$TMP_DIR/valid-openvpn.env" <<'EOF'
 VPN_SERVICE_PROVIDER=protonvpn
 VPN_TYPE=openvpn
 OPENVPN_USER=test-user
 OPENVPN_PASSWORD=test-password
+OPENVPN_PROTOCOL=tcp
 PUID=1000
 PGID=1000
 WEB_BIND_IP=127.0.0.1
+DATA_ROOT=./data
 EOF
-expect_pass "OpenVPN válido" "$TMP_DIR/valid-openvpn.env"
+expect_pass "OpenVPN válido com TCP" "$TMP_DIR/valid-openvpn.env"
+
+sed 's/^OPENVPN_PROTOCOL=.*/OPENVPN_PROTOCOL=sctp/' \
+  "$TMP_DIR/valid-openvpn.env" > "$TMP_DIR/invalid-openvpn-protocol.env"
+expect_fail "protocolo OpenVPN inválido" "$TMP_DIR/invalid-openvpn-protocol.env"
 
 printf 'Todos os testes de validação de ambiente passaram.\n'
