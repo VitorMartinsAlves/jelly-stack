@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -48,9 +48,6 @@ jobs:
           STACK_ADMIN_USERNAME=admin
           STACK_ADMIN_PASSWORD=ci-test-password-123
           BOOTSTRAP_TIMEOUT=600
-          STACK_ADMIN_USERNAME=admin
-          STACK_ADMIN_PASSWORD=ci-test-password-123
-          BOOTSTRAP_TIMEOUT=600
           TZ=America/Sao_Paulo
           PUID=1000
           PGID=1000
@@ -67,6 +64,9 @@ jobs:
       - name: Render and validate optional VPN Compose mode
         run: |
           cat > .env.vpn.ci <<'EOF'
+          STACK_ADMIN_USERNAME=admin
+          STACK_ADMIN_PASSWORD=ci-test-password-123
+          BOOTSTRAP_TIMEOUT=600
           TZ=America/Sao_Paulo
           PUID=1000
           PGID=1000
