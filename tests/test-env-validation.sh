@@ -6,8 +6,19 @@ VALIDATOR="$ROOT/scripts/validate-env.sh"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+write_direct_env() {
+  cat > "$1" <<'EOF'
+VPN_ENABLED=false
+PUID=1000
+PGID=1000
+WEB_BIND_IP=127.0.0.1
+DATA_ROOT=./data
+EOF
+}
+
 write_wireguard_env() {
   cat > "$1" <<'EOF'
+VPN_ENABLED=true
 VPN_SERVICE_PROVIDER=protonvpn
 VPN_TYPE=wireguard
 WIREGUARD_PRIVATE_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
@@ -37,8 +48,11 @@ expect_fail() {
   fi
 }
 
+write_direct_env "$TMP_DIR/direct.env"
+expect_pass "modo direto sem credenciais VPN" "$TMP_DIR/direct.env"
+
 write_wireguard_env "$TMP_DIR/valid.env"
-expect_pass "WireGuard válido" "$TMP_DIR/valid.env"
+expect_pass "WireGuard válido quando ativado" "$TMP_DIR/valid.env"
 
 sed 's/^WIREGUARD_PRIVATE_KEY=.*/WIREGUARD_PRIVATE_KEY=CHANGE_ME/' \
   "$TMP_DIR/valid.env" > "$TMP_DIR/missing-key.env"
@@ -64,34 +78,35 @@ sed 's/^WEB_BIND_IP=.*/WEB_BIND_IP=127.000.0.1/' \
   "$TMP_DIR/valid.env" > "$TMP_DIR/leading-zero-ip.env"
 expect_fail "IP com zeros à esquerda" "$TMP_DIR/leading-zero-ip.env"
 
-sed 's/^VPN_SERVICE_PROVIDER=.*/VPN_SERVICE_PROVIDER=CHANGE_ME/' \
+sed 's/^VPN_SERVICE_PROVIDER=.*/VPN_SERVICE_PROVIDER=/' \
   "$TMP_DIR/valid.env" > "$TMP_DIR/missing-provider.env"
-expect_fail "provedor VPN não configurado" "$TMP_DIR/missing-provider.env"
+expect_fail "provedor VPN não configurado quando VPN ativada" "$TMP_DIR/missing-provider.env"
 
 sed 's/^PGID=.*/PGID=not-a-number/' \
   "$TMP_DIR/valid.env" > "$TMP_DIR/invalid-pgid.env"
 expect_fail "PGID não numérico" "$TMP_DIR/invalid-pgid.env"
 
 cat >> "$TMP_DIR/valid.env" <<'EOF'
-VPN_SERVICE_PROVIDER=CHANGE_ME
+VPN_ENABLED=false
 EOF
 expect_fail "chave duplicada" "$TMP_DIR/valid.env"
 
-write_wireguard_env "$TMP_DIR/malformed.env"
+write_direct_env "$TMP_DIR/malformed.env"
 printf 'linha sem sinal de igualdade\n' >> "$TMP_DIR/malformed.env"
 expect_fail "linha malformada" "$TMP_DIR/malformed.env"
 
-write_wireguard_env "$TMP_DIR/root-data.env"
+write_direct_env "$TMP_DIR/root-data.env"
 sed -i 's|^DATA_ROOT=.*|DATA_ROOT=/|' "$TMP_DIR/root-data.env"
 expect_fail "DATA_ROOT apontando para /" "$TMP_DIR/root-data.env"
 
-write_wireguard_env "$TMP_DIR/quoted-root-data.env"
+write_direct_env "$TMP_DIR/quoted-root-data.env"
 sed 's|^DATA_ROOT=.*|DATA_ROOT="/"|' "$TMP_DIR/quoted-root-data.env" > "$TMP_DIR/quoted-root-data-double.env"
 expect_fail "DATA_ROOT raiz entre aspas duplas" "$TMP_DIR/quoted-root-data-double.env"
 sed "s|^DATA_ROOT=.*|DATA_ROOT='/'|" "$TMP_DIR/quoted-root-data.env" > "$TMP_DIR/quoted-root-data-single.env"
 expect_fail "DATA_ROOT raiz entre aspas simples" "$TMP_DIR/quoted-root-data-single.env"
 
 cat > "$TMP_DIR/valid-openvpn.env" <<'EOF'
+VPN_ENABLED=true
 VPN_SERVICE_PROVIDER=protonvpn
 VPN_TYPE=openvpn
 OPENVPN_USER=test-user
@@ -107,5 +122,10 @@ expect_pass "OpenVPN válido com TCP" "$TMP_DIR/valid-openvpn.env"
 sed 's/^OPENVPN_PROTOCOL=.*/OPENVPN_PROTOCOL=sctp/' \
   "$TMP_DIR/valid-openvpn.env" > "$TMP_DIR/invalid-openvpn-protocol.env"
 expect_fail "protocolo OpenVPN inválido" "$TMP_DIR/invalid-openvpn-protocol.env"
+
+cat > "$TMP_DIR/invalid-vpn-enabled.env" <<'EOF'
+VPN_ENABLED=yes
+EOF
+expect_fail "VPN_ENABLED inválido" "$TMP_DIR/invalid-vpn-enabled.env"
 
 printf 'Todos os testes de validação de ambiente passaram.\n'

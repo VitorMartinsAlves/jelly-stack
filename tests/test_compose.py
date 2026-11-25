@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural tests for the rendered Docker Compose configuration."""
+"""Structural tests for both direct and optional VPN Compose configurations."""
 
 import json
 import sys
@@ -23,59 +23,21 @@ def find_mount(service: dict, target: str) -> dict | None:
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
-        fail("usage: test_compose.py <rendered-compose.json>")
+    if len(sys.argv) != 3:
+        fail("usage: test_compose.py <rendered-compose.json> <direct|vpn>")
 
     compose_path = Path(sys.argv[1])
+    mode = sys.argv[2]
+    require(mode in {"direct", "vpn"}, "mode must be direct or vpn")
+
     with compose_path.open(encoding="utf-8") as handle:
         config = json.load(handle)
 
     services = config.get("services", {})
-    required_services = {
-        "gluetun", "deluge", "prowlarr", "radarr", "sonarr", "jellyfin", "seerr"
-    }
+    required_services = {"deluge", "prowlarr", "radarr", "sonarr", "jellyfin", "seerr"}
     require(required_services.issubset(services), "one or more required services are missing")
 
-    gluetun = services["gluetun"]
     deluge = services["deluge"]
-
-    gluetun_healthcheck = gluetun.get("healthcheck", {})
-    require(
-        gluetun_healthcheck.get("test") == ["CMD", "/gluetun-entrypoint", "healthcheck"],
-        "Gluetun must expose its native VPN healthcheck explicitly",
-    )
-    require(gluetun_healthcheck.get("retries", 0) >= 3, "Gluetun healthcheck needs retry tolerance")
-    require(
-        gluetun_healthcheck.get("start_period") == "20s",
-        "Gluetun healthcheck must allow VPN startup time",
-    )
-    require("NET_ADMIN" in gluetun.get("cap_add", []), "Gluetun must have NET_ADMIN")
-    require(
-        any("/dev/net/tun" in str(device) for device in gluetun.get("devices", [])),
-        "Gluetun must have /dev/net/tun",
-    )
-
-    gluetun_ports = gluetun.get("ports", [])
-    require(len(gluetun_ports) == 1, "only the Deluge WebUI port may be published through Gluetun")
-    require(
-        gluetun_ports[0].get("target") == 8112
-        and str(gluetun_ports[0].get("published")) == "8112",
-        "Gluetun must publish only Deluge WebUI port 8112",
-    )
-    require(
-        gluetun.get("environment", {}).get("FIREWALL_INPUT_PORTS") == "8112",
-        "Gluetun firewall must allow the Deluge WebUI port",
-    )
-
-    require(
-        deluge.get("network_mode") == "service:gluetun",
-        "Deluge must share Gluetun's network namespace",
-    )
-    require(not deluge.get("ports"), "Deluge must not publish ports independently")
-    require(
-        deluge.get("depends_on", {}).get("gluetun", {}).get("condition") == "service_healthy",
-        "Deluge must wait for Gluetun healthcheck",
-    )
 
     for service_name in ("deluge", "radarr", "sonarr"):
         require(
@@ -86,6 +48,59 @@ def main() -> None:
     jellyfin_media = find_mount(services["jellyfin"], "/media")
     require(jellyfin_media is not None, "Jellyfin must mount the media library")
     require(jellyfin_media.get("read_only") is True, "Jellyfin media mount must be read-only")
+
+    if mode == "direct":
+        require("gluetun" not in services, "Gluetun must not start in direct mode")
+        require(not deluge.get("network_mode"), "direct Deluge must use the normal Docker network")
+        require(
+            "media" in deluge.get("networks", {}),
+            "direct Deluge must join the shared media network",
+        )
+        deluge_ports = deluge.get("ports", [])
+        require(len(deluge_ports) == 1, "direct Deluge must publish only its WebUI port")
+        require(
+            deluge_ports[0].get("target") == 8112
+            and str(deluge_ports[0].get("published")) == "8112",
+            "direct Deluge WebUI must be published on host port 8112",
+        )
+        require(
+            deluge_ports[0].get("host_ip") == "127.0.0.1",
+            "direct Deluge WebUI must be bound to loopback",
+        )
+    else:
+        require("gluetun" in services, "Gluetun must exist in VPN mode")
+        gluetun = services["gluetun"]
+        gluetun_healthcheck = gluetun.get("healthcheck", {})
+        require(
+            gluetun_healthcheck.get("test") == ["CMD", "/gluetun-entrypoint", "healthcheck"],
+            "Gluetun must expose its native VPN healthcheck explicitly",
+        )
+        require(gluetun_healthcheck.get("retries", 0) >= 3, "Gluetun healthcheck needs retry tolerance")
+        require(gluetun_healthcheck.get("start_period") == "20s", "Gluetun needs VPN startup grace")
+        require("NET_ADMIN" in gluetun.get("cap_add", []), "Gluetun must have NET_ADMIN")
+        require(
+            any("/dev/net/tun" in str(device) for device in gluetun.get("devices", [])),
+            "Gluetun must have /dev/net/tun",
+        )
+        require(
+            gluetun.get("environment", {}).get("FIREWALL_INPUT_PORTS") == "8112",
+            "Gluetun firewall must allow the Deluge WebUI port",
+        )
+        require("service:gluetun" == deluge.get("network_mode"), "Deluge must share Gluetun's network namespace")
+        require(not deluge.get("ports"), "VPN-mode Deluge must not publish ports independently")
+        require(not deluge.get("networks"), "VPN-mode Deluge must not attach to a separate network")
+        require(
+            deluge.get("depends_on", {}).get("gluetun", {}).get("condition") == "service_healthy",
+            "Deluge must wait for Gluetun healthcheck",
+        )
+        gluetun_ports = gluetun.get("ports", [])
+        require(len(gluetun_ports) == 1, "only the Deluge WebUI port may be published through Gluetun")
+        require(
+            gluetun_ports[0].get("target") == 8112
+            and str(gluetun_ports[0].get("published")) == "8112",
+            "Gluetun must publish only Deluge WebUI port 8112",
+        )
+        require("media" in gluetun.get("networks", {}), "Gluetun must join the media network")
 
     for service_name, service in services.items():
         require(
@@ -101,9 +116,8 @@ def main() -> None:
     seerr = services["seerr"]
     require(bool(seerr.get("healthcheck", {}).get("test")), "Seerr healthcheck is missing")
     require(seerr.get("user") == "1000:1000", "Seerr must run explicitly as UID/GID 1000")
-    seerr_config = find_mount(seerr, "/app/config")
-    require(seerr_config is not None, "Seerr config mount is missing")
-    print("Compose structural tests passed.")
+    require(find_mount(seerr, "/app/config") is not None, "Seerr config mount is missing")
+    print(f"Compose {mode} structural tests passed.")
 
 
 if __name__ == "__main__":
