@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for bootstrap schema handling; no running containers required."""
+"""Unit tests for bootstrap provisioning helpers; no running containers required."""
 
 import importlib.util
 import os
@@ -44,11 +44,28 @@ class SchemaTests(unittest.TestCase):
                 required={"host", "password"},
             )
 
+    def test_dictionary_schemas_reject_missing_required_fields(self):
+        schema = {"fields": {"host": "localhost", "port": 58846}}
+        with self.assertRaises(MODULE.ApiError):
+            MODULE.set_schema_fields(
+                schema, {"host": "deluge", "password": "secret"},
+                required={"host", "password"},
+            )
+
     def test_optional_schema_fields_may_be_absent(self):
-        schema = {"fields": [{"name": "baseUrl", "value": ""}, {"name": "apiKey", "value": ""}]}
+        schema = {
+            "fields": [
+                {"name": "baseUrl", "value": ""},
+                {"name": "apiKey", "value": ""},
+            ]
+        }
         result = MODULE.set_schema_fields(
             schema,
-            {"baseUrl": "http://radarr:7878", "prowlarrUrl": "http://prowlarr:9696", "apiKey": "x"},
+            {
+                "baseUrl": "http://radarr:7878",
+                "prowlarrUrl": "http://prowlarr:9696",
+                "apiKey": "x",
+            },
             required={"baseUrl", "apiKey"},
         )
         values = {field["name"]: field["value"] for field in result["fields"]}
@@ -56,40 +73,203 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(values["apiKey"], "x")
 
 
-
 class LibraryProvisioningTests(unittest.TestCase):
-    def test_syncs_and_enables_all_seerr_libraries(self):
-        class FakeSeerr:
-            def __init__(self):
-                self.calls = []
+    class FakeSeerr:
+        def __init__(self, libraries):
+            self.libraries = libraries
+            self.calls = []
 
-            def request(self, path, method="GET", data=None, headers=None, params=None):
-                self.calls.append((path, method, data))
-                if path == "/settings/jellyfin/library":
-                    return [
-                        {"id": "movies-id", "name": "Movies", "enabled": False},
-                        {"id": "tv-id", "name": "TV Shows", "enabled": True},
-                    ]
-                return {}
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            if path == "/settings/jellyfin/library":
+                return self.libraries
+            return {}
 
-        fake = FakeSeerr()
+    def test_enables_only_the_two_stack_libraries(self):
+        fake = self.FakeSeerr(
+            [
+                {"id": "movies-id", "name": "Movies", "enabled": False},
+                {"id": "tv-id", "name": "TV Shows", "enabled": False},
+                {"id": "documentaries-id", "name": "Documentaries", "enabled": False},
+            ]
+        )
+
         MODULE.configure_seerr_libraries(fake)
+
         self.assertEqual(
             fake.calls,
             [
                 ("/settings/jellyfin/library/sync", "POST", {}),
                 ("/settings/jellyfin/library", "GET", None),
                 ("/settings/jellyfin/library/movies-id", "PUT", {"enabled": True}),
+                ("/settings/jellyfin/library/tv-id", "PUT", {"enabled": True}),
+            ],
+        )
+        self.assertNotIn(
+            ("/settings/jellyfin/library/documentaries-id", "PUT", {"enabled": True}),
+            fake.calls,
+        )
+
+    def test_fails_when_stack_libraries_are_missing(self):
+        fake = self.FakeSeerr(
+            [{"id": "other-id", "name": "Documentaries", "enabled": False}]
+        )
+        with self.assertRaises(MODULE.ApiError):
+            MODULE.configure_seerr_libraries(fake)
+
+
+class SeerrIntegrationTests(unittest.TestCase):
+    class FakeSeerr:
+        def __init__(self, radarr_instances=None, sonarr_instances=None):
+            self.radarr_instances = radarr_instances or []
+            self.sonarr_instances = sonarr_instances or []
+            self.calls = []
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            if path == "/settings/jellyfin/library":
+                return [
+                    {"id": "movies-id", "name": "Movies", "enabled": True},
+                    {"id": "tv-id", "name": "TV Shows", "enabled": True},
+                    {"id": "archive-id", "name": "Archive", "enabled": False},
+                ]
+            if path == "/settings/radarr":
+                if method == "GET":
+                    return self.radarr_instances
+                return {"id": 20, **(data or {})}
+            if path == "/settings/sonarr":
+                if method == "GET":
+                    return self.sonarr_instances
+                return {"id": 30, **(data or {})}
+            if path == "/settings/radarr/test":
+                return {
+                    "profiles": [{"id": 1, "name": "Any"}],
+                    "rootFolders": [{"path": "/data/media/movies"}],
+                }
+            if path == "/settings/sonarr/test":
+                return {
+                    "profiles": [{"id": 2, "name": "Any"}],
+                    "rootFolders": [{"path": "/data/media/tv"}],
+                    "languageProfiles": [{"id": 1, "name": "English"}],
+                }
+            if path == "/settings/public":
+                return {"initialized": True}
+            return {}
+
+    def test_adds_local_apps_without_replacing_existing_defaults(self):
+        fake = self.FakeSeerr(
+            radarr_instances=[
+                {
+                    "id": 1,
+                    "name": "Remote Radarr",
+                    "hostname": "remote-radarr",
+                    "port": 7878,
+                    "isDefault": True,
+                }
+            ],
+            sonarr_instances=[
+                {
+                    "id": 2,
+                    "name": "Remote Sonarr",
+                    "hostname": "remote-sonarr",
+                    "port": 8989,
+                    "isDefault": True,
+                }
             ],
         )
 
-    def test_fails_when_seerr_does_not_discover_libraries(self):
-        class EmptySeerr:
-            def request(self, path, method="GET", data=None, headers=None, params=None):
-                return [] if path == "/settings/jellyfin/library" else {}
+        MODULE.configure_seerr(fake, "radarr-key", "sonarr-key")
 
+        radarr_create = next(
+            call for call in fake.calls
+            if call[0] == "/settings/radarr" and call[1] == "POST"
+        )[2]
+        sonarr_create = next(
+            call for call in fake.calls
+            if call[0] == "/settings/sonarr" and call[1] == "POST"
+        )[2]
+
+        self.assertEqual(radarr_create["hostname"], "radarr")
+        self.assertEqual(radarr_create["activeDirectory"], "/data/media/movies")
+        self.assertEqual(radarr_create["name"], "Radarr (Jelly Stack)")
+        self.assertFalse(radarr_create["isDefault"])
+
+        self.assertEqual(sonarr_create["hostname"], "sonarr")
+        self.assertEqual(sonarr_create["activeDirectory"], "/data/media/tv")
+        self.assertEqual(sonarr_create["name"], "Sonarr (Jelly Stack)")
+        self.assertEqual(sonarr_create["activeLanguageProfileId"], 1)
+        self.assertFalse(sonarr_create["isDefault"])
+
+    def test_does_not_duplicate_stack_apps_already_configured(self):
+        fake = self.FakeSeerr(
+            radarr_instances=[
+                {"hostname": "radarr", "port": 7878, "isDefault": True}
+            ],
+            sonarr_instances=[
+                {"hostname": "sonarr", "port": 8989, "isDefault": True}
+            ],
+        )
+
+        MODULE.configure_seerr(fake, "radarr-key", "sonarr-key")
+
+        self.assertFalse(
+            any(path.endswith("/test") for path, _, _ in fake.calls)
+        )
+        self.assertFalse(
+            any(
+                method == "POST" and path in {"/settings/radarr", "/settings/sonarr"}
+                for path, method, _ in fake.calls
+            )
+        )
+
+    def test_rejects_test_response_without_expected_root_folder(self):
         with self.assertRaises(MODULE.ApiError):
-            MODULE.configure_seerr_libraries(EmptySeerr())
+            MODULE.first_root_folder(
+                {"rootFolders": [{"path": "/wrong/path"}]},
+                "/data/media/movies",
+            )
+
+
+class DownloadClientMigrationTests(unittest.TestCase):
+    class FakeApi:
+        headers = {"X-Api-Key": "test-key"}
+
+        def __init__(self):
+            self.calls = []
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            if path == "/downloadclient":
+                return [
+                    {
+                        "id": 7,
+                        "implementation": "Deluge",
+                        "fields": [
+                            {"name": "host", "value": "deluge"},
+                            {"name": "port", "value": 8112},
+                            {"name": "password", "value": "secret"},
+                        ],
+                    }
+                ]
+            return {}
+
+    def test_updates_existing_local_client_when_vpn_mode_changes(self):
+        fake = self.FakeApi()
+        previous_host = MODULE.DELUGE_HOST
+        try:
+            MODULE.DELUGE_HOST = "gluetun"
+            MODULE.ensure_download_client("radarr", fake, "test-password")
+        finally:
+            MODULE.DELUGE_HOST = previous_host
+
+        update = next(call for call in fake.calls if call[0] == "/downloadclient/7")
+        self.assertEqual(update[1], "PUT")
+        host = next(
+            field["value"]
+            for field in update[2]["fields"]
+            if field["name"] == "host"
+        )
+        self.assertEqual(host, "gluetun")
 
 
 if __name__ == "__main__":
