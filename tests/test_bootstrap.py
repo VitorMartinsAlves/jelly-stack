@@ -14,6 +14,20 @@ assert SPEC and SPEC.loader
 SPEC.loader.exec_module(MODULE)
 
 
+class ServarrApiConfigurationTests(unittest.TestCase):
+    def test_each_service_uses_its_versioned_api_prefix(self):
+        expected = {
+            "radarr": "http://radarr:7878/api/v3",
+            "sonarr": "http://sonarr:8989/api/v3",
+            "prowlarr": "http://prowlarr:9696/api/v1",
+        }
+        for service, base_url in expected.items():
+            with self.subTest(service=service):
+                api = MODULE.arr_api(service, "test-api-key")
+                self.assertEqual(api.base, base_url)
+                self.assertEqual(api.headers, {"X-Api-Key": "test-api-key"})
+
+
 class SchemaTests(unittest.TestCase):
     def test_sets_known_fields_and_preserves_schema_metadata(self):
         schema = {
