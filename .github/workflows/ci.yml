@@ -33,6 +33,12 @@ jobs:
       - name: ShellCheck
         run: shellcheck deploy.sh update.sh scripts/compose.sh scripts/validate-env.sh tests/test-env-validation.sh
 
+      - name: Validate Python bootstrap and run unit tests
+        run: |
+          python3 -m py_compile bootstrap/*.py tests/test_bootstrap.py tests/test_deluge_init.py
+          python3 tests/test_bootstrap.py
+          python3 tests/test_deluge_init.py
+
       - name: Test environment validation
         run: bash tests/test-env-validation.sh
 
