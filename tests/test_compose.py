@@ -62,6 +62,10 @@ def main() -> None:
         "bootstrap entrypoint is incorrect",
     )
     require(
+        bootstrap.get("environment", {}).get("SEERR_ADMIN_EMAIL") == "admin@localhost",
+        "bootstrap must receive the Seerr owner email",
+    )
+    require(
         find_mount(bootstrap, "/config").get("read_only") is True,
         "bootstrap must not modify persistent application config directly",
     )
