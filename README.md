@@ -60,7 +60,7 @@ Inicie:
 
     sudo bash ./deploy.sh
 
-O script valida as configurações, cria os diretórios, baixa as imagens, inicia os serviços e aguarda o bootstrap terminar. Em caso de sucesso, a saída final contém somente o resumo de login e senha por plataforma.
+O script valida as configurações, cria os diretórios, baixa as imagens, inicia os serviços e aguarda o bootstrap terminar. Em caso de sucesso, a saída contém exclusivamente seis linhas com o login e a senha de cada plataforma. Mensagens operacionais do Docker são ocultadas; erros continuam sendo exibidos.
 
 O bootstrap é um serviço Compose sob o perfil bootstrap, executado uma única vez pelo deploy. Para executar manualmente depois de iniciar os serviços:
 
