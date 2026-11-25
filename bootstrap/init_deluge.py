@@ -19,12 +19,14 @@ def write_deluge_config(path: Path, values: dict) -> bool:
     payload += json.dumps(values, sort_keys=True) + "\n"
     temporary.write_text(payload, encoding="utf-8")
     os.chmod(temporary, 0o600)
+    uid = int(os.environ.get("PUID", "1000"))
+    gid = int(os.environ.get("PGID", "1000"))
+    os.chown(temporary, uid, gid)
     temporary.replace(path)
     return True
 
 
 def main() -> None:
-    username = os.environ.get("STACK_ADMIN_USERNAME", "admin")
     password = os.environ["STACK_ADMIN_PASSWORD"]
     config_dir = Path(os.environ.get("DELUGE_CONFIG_DIR", "/config"))
 
