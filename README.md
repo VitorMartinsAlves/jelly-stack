@@ -156,7 +156,7 @@ O update faz backup de config/ e .env, atualiza as imagens e reinicia os serviç
 
 ## Instalações existentes
 
-O bootstrap preserva contas e integrações existentes. Se um volume de Jellyfin, Radarr, Sonarr, Prowlarr, Deluge ou Seerr já foi inicializado com outra senha, ele não redefinirá as credenciais silenciosamente. Alinhe manualmente a senha com o .env ou faça backup e inicie com volumes de configuração novos.
+O bootstrap não apaga bancos nem duplica integrações. Radarr, Sonarr e Prowlarr recebem a autenticação definida em STACK_ADMIN_USERNAME e STACK_ADMIN_PASSWORD no .env por variáveis de ambiente, portanto o login desses três painéis será alinhado a esses valores. Jellyfin e Seerr não têm senhas existentes redefinidas: se o usuário/senha do .env não autenticar, o bootstrap interrompe a configuração. No Deluge, a senha padrão de fábrica (deluge) pode ser migrada para a senha do .env; uma senha personalizada é preservada e precisa ser alinhada manualmente. Faça backup dos diretórios config/ antes de atualizar uma instalação existente.
 
 **Atenção:** remover config/ apaga os bancos e as configurações dos aplicativos. Isso não é necessário em uma instalação nova e não deve ser usado como etapa de atualização.
 
