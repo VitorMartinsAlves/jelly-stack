@@ -15,22 +15,27 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin não encon
 docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
 [[ -f .env ]] || fail "Arquivo .env não encontrado."
 
+bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env"
 docker compose --env-file .env config -q
 mkdir -p backups
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$ROOT/backups/config-$STAMP.tar.gz"
+BACKUP_TMP="$BACKUP.tmp"
 
 restart_stack() {
   docker compose --env-file .env start >/dev/null 2>&1 || true
+  rm -f "$BACKUP_TMP"
 }
 
 # Interrompe os serviços somente durante o backup dos bancos/configurações.
 # O trap tenta reativá-los mesmo se o tar falhar.
 trap restart_stack EXIT
 docker compose --env-file .env stop
-tar -czf "$BACKUP" --exclude='config/jellyfin/cache' -C "$ROOT" config .env
-chmod 600 "$BACKUP"
+tar -czf "$BACKUP_TMP" --exclude='config/jellyfin/cache' -C "$ROOT" config .env
+tar -tzf "$BACKUP_TMP" >/dev/null
+chmod 600 "$BACKUP_TMP"
+mv "$BACKUP_TMP" "$BACKUP"
 docker compose --env-file .env start
 trap - EXIT
 
