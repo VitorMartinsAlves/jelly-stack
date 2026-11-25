@@ -207,13 +207,27 @@ def first_root_folder(response: dict, expected_path: str) -> str:
 
 def ensure_download_client(service: str, api: Api, password: str) -> None:
     existing = arr_request(api, "/downloadclient")
-    if any(
-        str(item.get("implementation", "")).casefold() == "deluge"
-        and str(schema_field_value(item, "host") or "").casefold() == DELUGE_HOST.casefold()
-        and int(schema_field_value(item, "port") or 0) == 8112
-        for item in existing
-    ):
+    local_deluge = next(
+        (
+            item for item in existing
+            if str(item.get("implementation", "")).casefold() == "deluge"
+            and str(schema_field_value(item, "host") or "").casefold()
+            in {"deluge", "gluetun"}
+            and int(schema_field_value(item, "port") or 0) == 8112
+        ),
+        None,
+    )
+    if local_deluge is not None:
+        current_host = str(schema_field_value(local_deluge, "host") or "")
+        if current_host.casefold() != DELUGE_HOST.casefold():
+            client_id = local_deluge.get("id")
+            if not client_id:
+                raise ApiError("Existing local Deluge client has no ID and cannot be migrated")
+            updated = copy.deepcopy(local_deluge)
+            set_schema_fields(updated, {"host": DELUGE_HOST}, required={"host"})
+            arr_request(api, f"/downloadclient/{client_id}", "PUT", updated)
         return
+
     schema = schema_object(api, "/downloadclient/schema", "Deluge")
     schema.update({
         "name": unique_resource_name("Deluge", existing),
