@@ -21,12 +21,12 @@ if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
   systemctl enable --now docker
 fi
 docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
-[[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure a VPN."
+[[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure the environment."
 
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env"
 
 # Impede que variáveis exportadas no shell sobreponham os valores do arquivo .env.
-unset TZ PUID PGID DATA_ROOT WEB_BIND_IP VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
+unset TZ PUID PGID DATA_ROOT WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
   WIREGUARD_PRIVATE_KEY WIREGUARD_ADDRESSES OPENVPN_USER OPENVPN_PASSWORD OPENVPN_PROTOCOL \
   COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
 
@@ -53,7 +53,7 @@ DATA_PATH="$(realpath -m -- "$DATA_PATH")"
 [[ "$DATA_PATH" != "/" ]] || fail "DATA_ROOT não pode ser o diretório raiz do sistema."
 
 # Faça a validação do Compose antes de criar diretórios ou alterar permissões.
-docker compose --env-file .env config -q
+bash "$ROOT/scripts/compose.sh" config -q
 
 mkdir -p \
   "$ROOT/config/seerr" \
@@ -85,9 +85,9 @@ done
 chown -R "1000:1000" "$ROOT/config/seerr"
 chmod 600 .env
 
-docker compose --env-file .env pull
-docker compose --env-file .env up -d
-docker compose --env-file .env ps
+bash "$ROOT/scripts/compose.sh" pull
+bash "$ROOT/scripts/compose.sh" up -d
+bash "$ROOT/scripts/compose.sh" ps
 
 printf '\nStack iniciada. Consulte README.md para acesso e configuração dos aplicativos.\n'
 if [[ "$WEB_BIND_IP" == "0.0.0.0" ]]; then
