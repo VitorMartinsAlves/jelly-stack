@@ -10,7 +10,7 @@ fail() {
 }
 
 [[ -f "$ROOT/.env" ]] || fail "Arquivo .env não encontrado."
-bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env"
+bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env" >/dev/null
 
 read_env() {
   local key="$1"
@@ -32,6 +32,7 @@ vpn_enabled="${vpn_enabled:-false}"
 # exportadas no shell sobrescrevam caminhos, portas ou credenciais da stack.
 unset TZ PUID PGID DATA_ROOT WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
   WIREGUARD_PRIVATE_KEY WIREGUARD_ADDRESSES OPENVPN_USER OPENVPN_PASSWORD OPENVPN_PROTOCOL \
+  STACK_ADMIN_USERNAME STACK_ADMIN_PASSWORD BOOTSTRAP_TIMEOUT \
   COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
 
 compose_args=(--env-file "$ROOT/.env" -f "$ROOT/compose.yaml")
