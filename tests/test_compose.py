@@ -34,8 +34,45 @@ def main() -> None:
         config = json.load(handle)
 
     services = config.get("services", {})
-    required_services = {"deluge", "prowlarr", "radarr", "sonarr", "jellyfin", "seerr"}
+    required_services = {
+        "deluge", "deluge-init", "prowlarr", "radarr", "sonarr",
+        "jellyfin", "seerr", "bootstrap",
+    }
     require(required_services.issubset(services), "one or more required services are missing")
+
+    deluge_init = services["deluge-init"]
+    require(deluge_init.get("restart") == "no", "Deluge initializer must be one-shot")
+    require(
+        deluge_init.get("entrypoint") == ["python3", "/bootstrap/init_deluge.py"],
+        "Deluge initializer entrypoint is incorrect",
+    )
+    require(
+        services["deluge"].get("depends_on", {}).get("deluge-init", {}).get("condition")
+        == "service_completed_successfully",
+        "Deluge must wait for its config initializer",
+    )
+    bootstrap = services["bootstrap"]
+    require(bootstrap.get("restart") == "no", "bootstrap must be one-shot")
+    require(
+        bootstrap.get("entrypoint") == ["python3", "/bootstrap/bootstrap.py"],
+        "bootstrap entrypoint is incorrect",
+    )
+    require(
+        find_mount(bootstrap, "/config").get("read_only") is True,
+        "bootstrap must not modify persistent application config directly",
+    )
+    for service_name, prefix in (
+        ("radarr", "RADARR"), ("sonarr", "SONARR"), ("prowlarr", "PROWLARR")
+    ):
+        environment = services[service_name].get("environment", {})
+        require(environment.get(f"{prefix}__AUTH__METHOD") == "Forms",
+                f"{service_name} must enable Forms authentication")
+        require(environment.get(f"{prefix}__AUTH__REQUIRED") == "Enabled",
+                f"{service_name} must require authentication")
+        require(environment.get(f"{prefix}__AUTH__USERNAME") == "admin",
+                f"{service_name} must use the configured admin username")
+        require(bool(environment.get(f"{prefix}__AUTH__PASSWORD")),
+                f"{service_name} admin password is missing")
 
     deluge = services["deluge"]
 
@@ -102,11 +139,13 @@ def main() -> None:
         )
         require("media" in gluetun.get("networks", {}), "Gluetun must join the media network")
 
-    for service_name, service in services.items():
+    for service_name in ("deluge", "prowlarr", "radarr", "sonarr", "jellyfin", "seerr"):
         require(
-            service.get("restart") == "unless-stopped",
+            services[service_name].get("restart") == "unless-stopped",
             f"{service_name} must use restart: unless-stopped",
         )
+
+    for service_name, service in services.items():
         for port in service.get("ports", []):
             require(
                 port.get("host_ip") == "127.0.0.1",
