@@ -47,6 +47,9 @@ fi
 DATA_PATH="$(realpath -m -- "$DATA_PATH")"
 [[ "$DATA_PATH" != "/" ]] || fail "DATA_ROOT não pode ser o diretório raiz do sistema."
 
+# Faça a validação do Compose antes de criar diretórios ou alterar permissões.
+docker compose --env-file .env config -q
+
 mkdir -p \
   "$ROOT/config/seerr" \
   "$ROOT/config/radarr" \
@@ -56,8 +59,7 @@ mkdir -p \
   "$ROOT/config/jellyfin/cache" \
   "$ROOT/backups"
 
-# Cria e ajusta somente os diretórios usados pela stack. Não faz chown recursivo
-# na biblioteca: DATA_ROOT pode apontar para um disco com arquivos existentes.
+# LinuxServer containers and Jellyfin use PUID/PGID.
 for dir in \
   "$DATA_PATH/downloads" \
   "$DATA_PATH/downloads/incomplete" \
@@ -68,16 +70,14 @@ for dir in \
   install -d -o "$PUID" -g "$PGID" -m 2775 "$dir"
 done
 
-# LinuxServer containers and Jellyfin use PUID/PGID.
 for service in deluge prowlarr radarr sonarr jellyfin; do
   chown -R "$PUID:$PGID" "$ROOT/config/$service"
 done
 
-# Seerr's official image runs as UID/GID 1000 by default.
+# Seerr's official image runs explicitly as UID/GID 1000.
 chown -R "1000:1000" "$ROOT/config/seerr"
 chmod 600 .env
 
-docker compose --env-file .env config -q
 docker compose --env-file .env pull
 docker compose --env-file .env up -d
 docker compose --env-file .env ps
