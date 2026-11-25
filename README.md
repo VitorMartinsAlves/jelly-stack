@@ -2,60 +2,68 @@
 
 Stack Docker Compose com Seerr, Radarr, Sonarr, Prowlarr, Deluge, Gluetun e Jellyfin.
 
-## O que está incluído
+## Serviços
 
-- Seerr: solicitações de filmes e séries.
-- Radarr / Sonarr: gerenciamento de filmes e séries.
-- Prowlarr: gerenciamento de indexadores.
-- Deluge: cliente de download, compartilhando **exclusivamente** a rede do Gluetun.
-- Gluetun: túnel VPN e firewall/kill switch para o Deluge.
-- Jellyfin: biblioteca e streaming.
+- **Seerr:** solicitações de filmes e séries.
+- **Radarr / Sonarr:** gerenciamento de filmes e séries.
+- **Prowlarr:** gerenciamento de indexadores.
+- **Deluge:** cliente de download, compartilhando exclusivamente a rede do Gluetun.
+- **Gluetun:** túnel VPN, healthcheck e kill switch para o Deluge.
+- **Jellyfin:** biblioteca e streaming.
 
-Os serviços têm `restart: unless-stopped`; as configurações e os dados ficam em pastas persistentes. O Deluge não possui uma rede Docker independente e não tem portas de peers publicadas diretamente no IP da VPS.
+Os serviços usam `restart: unless-stopped`. Configurações e dados ficam em diretórios persistentes. Os painéis administrativos são publicados em `127.0.0.1` por padrão.
 
 ## Requisitos
 
 - VPS Linux x86-64 ou ARM64 com Docker Engine e Docker Compose plugin.
-- Espaço em disco suficiente para downloads e biblioteca. Por padrão, os arquivos ficam em `./data`.
-- Provedor VPN/plano que permita P2P/torrent e credenciais WireGuard ou OpenVPN compatíveis com Gluetun.
-- Para streaming com transcodificação, uma VPS com CPU suficiente. Este compose não presume GPU.
+- Espaço em disco suficiente para downloads e biblioteca.
+- Provedor/plano VPN compatível com Gluetun e que permita P2P se esse uso for necessário.
+- Para transcodificação, CPU suficiente na VPS. Este compose não presume GPU.
 
-## Subida
+## Instalação
 
-1. Clone o repositório e entre na pasta:
+1. Clone o repositório:
 
    ```bash
    git clone https://github.com/VitorMartinsAlves/jelly-stack.git
    cd jelly-stack
    ```
 
-2. Crie e configure o arquivo de ambiente:
+2. Configure o ambiente:
 
    ```bash
    cp .env.example .env
    nano .env
    ```
 
-3. Preencha obrigatoriamente as credenciais da VPN:
-   - `VPN_SERVICE_PROVIDER`: nome do provedor conforme a lista de provedores suportados pelo Gluetun.
+3. Preencha os dados da VPN:
+   - `VPN_SERVICE_PROVIDER`: identificador do provedor conforme a documentação do Gluetun.
    - `VPN_TYPE`: `wireguard` ou `openvpn`.
    - WireGuard: `WIREGUARD_PRIVATE_KEY` e, quando exigido pelo provedor, `WIREGUARD_ADDRESSES`.
    - OpenVPN: `OPENVPN_USER` e `OPENVPN_PASSWORD`.
-   - `VPN_SERVER_COUNTRIES`: país/região disponível no seu plano. Se não houver servidor no Brasil, altere.
+   - `VPN_SERVER_COUNTRIES`: país/região disponível no seu plano. Ajuste se o provedor não tiver servidores no Brasil.
 
-4. Inicie tudo:
+4. Confira seu usuário/grupo no host:
+
+   ```bash
+   id
+   ```
+
+   Ajuste `PUID` e `PGID` no `.env` quando necessário. O padrão é `1000:1000`.
+
+5. Inicie a stack:
 
    ```bash
    sudo bash ./deploy.sh
    ```
 
-O script valida a configuração, cria as pastas, ajusta permissões, baixa as imagens e sobe os serviços. Não remova a pasta `config` ou `data`: elas contêm os dados persistentes.
+O deploy valida o arquivo de ambiente, cria as pastas, corrige a propriedade das pastas de configuração e dos diretórios novos de mídia/download, baixa as imagens e inicia os containers.
+
+**Importante sobre permissões:** o instalador não executa `chown -R` na biblioteca. Isso evita mudar a propriedade de todos os arquivos de um disco já existente. Se `DATA_ROOT` apontar para uma biblioteca antiga, garanta que o UID/GID definidos em `PUID/PGID` tenham permissão de leitura/escrita nos diretórios e arquivos usados pelo Radarr/Sonarr. Não use `DATA_ROOT=/`.
 
 ## Acesso seguro aos painéis
 
-Por padrão, todos os painéis são publicados apenas em `127.0.0.1` no host da VPS. Isso evita expor interfaces administrativas diretamente à internet.
-
-Na sua máquina, abra um túnel SSH:
+Por padrão, os painéis só escutam no loopback da VPS. Na sua máquina, abra um túnel SSH:
 
 ```bash
 ssh \
@@ -68,7 +76,7 @@ ssh \
   USUARIO@IP_DA_VPS
 ```
 
-Com o túnel aberto, acesse:
+Com o túnel aberto:
 
 | Serviço | Endereço local |
 |---|---|
@@ -79,24 +87,24 @@ Com o túnel aberto, acesse:
 | Deluge | http://127.0.0.1:8112 |
 | Jellyfin | http://127.0.0.1:8096 |
 
-Para acessar pelo Tailscale, instale e conecte o Tailscale no host da VPS e altere `WEB_BIND_IP` no `.env` para o IP Tailscale da VPS (100.x.y.z). Depois aplique:
+Para acessar usando Tailscale, instale e conecte o Tailscale no host da VPS e altere `WEB_BIND_IP` no `.env` para o IP Tailscale da VPS (100.x.y.z). Recrie os serviços:
 
 ```bash
 sudo docker compose --env-file .env up -d
 ```
 
-Não use `WEB_BIND_IP=0.0.0.0` sem firewall e HTTPS/reverse proxy. Nunca exponha o Deluge WebUI diretamente à internet.
+Não use `WEB_BIND_IP=0.0.0.0` sem firewall e proxy HTTPS. Nunca exponha o Deluge WebUI diretamente à internet.
 
 ## Configuração inicial dos aplicativos
 
 ### Deluge
 
-Entre no Deluge e altere imediatamente a senha padrão da interface. Configure:
+Entre no Deluge e altere a senha padrão da WebUI na primeira utilização. Configure:
 
-- Pasta temporária: `/data/downloads/incomplete`
-- Pasta concluída: `/data/downloads/complete`
+- Incomplete: `/data/downloads/incomplete`
+- Completed: `/data/downloads/complete`
 
-Não publique a porta de peers do Deluge no host. O tráfego de saída do cliente passa pelo Gluetun. O encaminhamento de porta de entrada depende de suporte específico do seu provedor VPN e não é ativado automaticamente.
+O container LinuxServer usa `/downloads` como diretório padrão inicial; altere os diretórios no Deluge para os caminhos compartilhados acima. Não publique as portas de peers do Deluge no host sem configurar também o encaminhamento de porta no provedor VPN. A disponibilidade e a porta encaminhada dependem do provedor.
 
 ### Radarr
 
@@ -105,7 +113,7 @@ Não publique a porta de peers do Deluge no host. O tráfego de saída do client
 - Host: `gluetun`
 - Port: `8112`
 - Categoria: `movies`
-- Pasta de downloads deve ser `/data/downloads/complete` no Deluge.
+- Completed Download Folder: `/data/downloads/complete`
 
 ### Sonarr
 
@@ -114,31 +122,32 @@ Não publique a porta de peers do Deluge no host. O tráfego de saída do client
 - Host: `gluetun`
 - Port: `8112`
 - Categoria: `tv`
+- Completed Download Folder: `/data/downloads/complete`
 
 ### Prowlarr
 
-Adicione seus indexadores e conecte as aplicações Radarr e Sonarr em Settings → Apps. Use os nomes internos `radarr` e `sonarr`, com as portas `7878` e `8989`. As chaves de API são geradas nas configurações de cada aplicação.
+Adicione os indexadores e conecte Radarr/Sonarr em Settings → Apps. Use os nomes internos `radarr` e `sonarr`, nas portas `7878` e `8989`. As chaves de API são geradas nas configurações de cada aplicação.
 
 ### Jellyfin
 
-No assistente inicial, crie o usuário administrador e adicione as bibliotecas:
+No assistente inicial, crie o administrador e configure as bibliotecas:
 
 - Filmes: `/media/movies`
 - Séries: `/media/tv`
 
-A biblioteca está montada como somente leitura para o Jellyfin; Radarr e Sonarr fazem as alterações nos arquivos.
+A biblioteca é montada em modo somente leitura no Jellyfin; Radarr/Sonarr gerenciam os arquivos.
 
 ### Seerr
 
-Complete o assistente inicial, conecte ao Jellyfin e configure Radarr/Sonarr com os endereços internos:
+Complete o assistente inicial e conecte os serviços pelos endereços internos:
 
 - Jellyfin: `http://jellyfin:8096`
 - Radarr: `http://radarr:7878`
 - Sonarr: `http://sonarr:8989`
 
-## Caminhos compartilhados
+## Estrutura de diretórios
 
-Todos os containers que precisam manipular downloads e biblioteca veem a mesma raiz `/data`. Isso evita caminhos diferentes entre o Deluge e Radarr/Sonarr e permite hardlinks/renomeações no mesmo filesystem.
+Todos os containers que manipulam downloads e biblioteca usam a mesma raiz `/data`. Mantenha downloads e biblioteca no mesmo filesystem para permitir hardlinks e importações sem cópia adicional.
 
 ```text
 data/
@@ -150,33 +159,44 @@ data/
     └── tv/
 ```
 
-Se usar um disco separado, monte-o no host e ajuste `DATA_ROOT` no `.env` para o caminho absoluto. Mantenha downloads e biblioteca no mesmo filesystem.
+Para usar um disco separado, configure `DATA_ROOT` com o caminho absoluto montado no host, por exemplo `/mnt/media`. O deploy cria os diretórios necessários, sem alterar recursivamente os arquivos que já existirem no disco.
 
 ## Operação
 
-Ver status:
+Status:
 
 ```bash
 sudo docker compose --env-file .env ps
 ```
 
-Ver logs:
+Logs:
 
 ```bash
 sudo docker compose --env-file .env logs -f --tail=100
 ```
 
-Atualizar imagens com backup dos dados de configuração:
+Atualizar imagens com backup das configurações e do ambiente:
 
 ```bash
 sudo bash ./update.sh
 ```
 
-O script para os serviços durante o backup para preservar melhor os bancos locais, faz backup de `config/`, mantém os últimos 21 dias e então atualiza as imagens. Ele não faz backup dos arquivos de mídia em `data/`; faça backup dessa pasta em outro armazenamento se os arquivos forem importantes.
+O update interrompe os containers durante o backup para reduzir o risco de cópias inconsistentes dos bancos, salva `config/` e `.env` em `backups/`, reinicia os serviços, baixa as imagens e aplica a atualização. Backups antigos com mais de 21 dias são removidos. A pasta de mídia em `DATA_ROOT` não é copiada; mantenha um backup separado para os seus arquivos.
 
-## Observações importantes
+## CI e testes
 
-- Somente o Deluge passa pela VPN. Seerr, Radarr, Sonarr, Prowlarr e Jellyfin usam a rede normal da VPS, igual ao diagrama enviado.
-- O Deluge depende das credenciais de VPN e do firewall do Gluetun. Se a VPN não conectar, o download não deve sair pela rede normal.
-- A instalação não inclui indexadores nem conteúdo. Configure apenas fontes e conteúdos que você tenha direito de acessar.
-- A primeira configuração dos aplicativos ainda precisa ser feita uma vez nas interfaces web; as conexões usam nomes DNS internos do Compose.
+O GitHub Actions executa em push e pull request:
+
+- validação de sintaxe Bash e ShellCheck;
+- testes positivos/negativos do validador de `.env`;
+- renderização do Compose com dados fictícios;
+- testes estruturais de isolamento do Deluge, healthcheck do Gluetun, portas em loopback e montagem somente leitura do Jellyfin.
+
+A CI valida a configuração, mas não inicia downloads nem estabelece uma VPN real.
+
+## Observações
+
+- Somente o Deluge usa a VPN. Seerr, Radarr, Sonarr, Prowlarr e Jellyfin usam a rede normal da VPS, conforme o diagrama original.
+- O Gluetun possui healthcheck; o Deluge aguarda o estado saudável antes de iniciar. Se o túnel falhar, o firewall do Gluetun bloqueia a saída do container roteado.
+- A instalação não inclui indexadores nem conteúdo. Configure apenas fontes e conteúdos aos quais você tenha direito de acesso.
+- A primeira configuração dos aplicativos ainda precisa ser feita uma vez pelas interfaces web.
