@@ -65,7 +65,13 @@ for dir in \
   install -d -o "$PUID" -g "$PGID" -m 2775 "$dir"
 done
 
-chown -R "$PUID:$PGID" "$ROOT/config"
+# LinuxServer containers and Jellyfin use PUID/PGID.
+for service in deluge prowlarr radarr sonarr jellyfin; do
+  chown -R "$PUID:$PGID" "$ROOT/config/$service"
+done
+
+# Seerr's official image runs as UID/GID 1000 by default.
+chown -R "1000:1000" "$ROOT/config/seerr"
 chmod 600 .env
 
 docker compose --env-file .env config -q
