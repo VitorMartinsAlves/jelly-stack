@@ -54,6 +54,10 @@ def main() -> None:
     bootstrap = services["bootstrap"]
     require(bootstrap.get("restart") == "no", "bootstrap must be one-shot")
     require(
+        "bootstrap" in bootstrap.get("profiles", []),
+        "bootstrap must be opt-in so compose up does not run it twice",
+    )
+    require(
         bootstrap.get("entrypoint") == ["python3", "/bootstrap/bootstrap.py"],
         "bootstrap entrypoint is incorrect",
     )
