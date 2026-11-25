@@ -82,7 +82,7 @@ def main() -> None:
 
     seerr = services["seerr"]
     require(bool(seerr.get("healthcheck", {}).get("test")), "Seerr healthcheck is missing")
-    require(seerr.get("user") in (None, "1000:1000"), "Seerr must run as its documented UID 1000")
+    require(seerr.get("user") == "1000:1000", "Seerr must run explicitly as UID/GID 1000")
     seerr_config = find_mount(seerr, "/app/config")
     require(seerr_config is not None, "Seerr config mount is missing")
     print("Compose structural tests passed.")
