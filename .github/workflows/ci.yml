@@ -49,6 +49,8 @@ jobs:
           docker compose version
           docker compose --env-file .env.ci -f compose.yaml config --format json > "$RUNNER_TEMP/compose-direct.json"
           python3 tests/test_compose.py "$RUNNER_TEMP/compose-direct.json" direct
+          cp .env.ci .env
+          bash scripts/compose.sh config -q
 
       - name: Render and validate optional VPN Compose mode
         run: |
@@ -70,7 +72,9 @@ jobs:
           EOF
           docker compose --env-file .env.vpn.ci -f compose.yaml -f compose.vpn.yaml config --format json > "$RUNNER_TEMP/compose-vpn.json"
           python3 tests/test_compose.py "$RUNNER_TEMP/compose-vpn.json" vpn
+          cp .env.vpn.ci .env
+          bash scripts/compose.sh config -q
 
       - name: Remove CI environment files
         if: always()
-        run: rm -f .env.ci .env.vpn.ci
+        run: rm -f .env .env.ci .env.vpn.ci
