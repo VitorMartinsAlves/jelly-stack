@@ -59,7 +59,8 @@ mkdir -p \
   "$ROOT/config/jellyfin/cache" \
   "$ROOT/backups"
 
-# LinuxServer containers and Jellyfin use PUID/PGID.
+# Cria e ajusta somente os diretórios usados pela stack. Não faz chown recursivo
+# na biblioteca: DATA_ROOT pode apontar para um disco com arquivos existentes.
 for dir in \
   "$DATA_PATH/downloads" \
   "$DATA_PATH/downloads/incomplete" \
@@ -70,6 +71,7 @@ for dir in \
   install -d -o "$PUID" -g "$PGID" -m 2775 "$dir"
 done
 
+# LinuxServer containers and Jellyfin use PUID/PGID.
 for service in deluge prowlarr radarr sonarr jellyfin; do
   chown -R "$PUID:$PGID" "$ROOT/config/$service"
 done
