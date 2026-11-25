@@ -57,8 +57,9 @@ class DelugeInitTests(unittest.TestCase):
             third = subprocess.run(
                 [sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True
             )
-            self.assertNotEqual(third.returncode, 0)
-            self.assertIn("Preservando a configuração existente", third.stderr)
+            self.assertEqual(third.returncode, 0, third.stderr)
+            self.assertEqual((config / "web.conf").read_bytes(), web_before)
+            self.assertEqual((config / "core.conf").read_bytes(), core_before)
 
 
 if __name__ == "__main__":
