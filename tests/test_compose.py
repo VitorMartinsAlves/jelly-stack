@@ -39,6 +39,11 @@ def main() -> None:
     gluetun = services["gluetun"]
     deluge = services["deluge"]
 
+    gluetun_healthcheck = gluetun.get("healthcheck", {})
+    require(
+        gluetun_healthcheck.get("test") == ["CMD", "/gluetun-entrypoint", "healthcheck"],
+        "Gluetun must expose its native VPN healthcheck explicitly",
+    )
     require("NET_ADMIN" in gluetun.get("cap_add", []), "Gluetun must have NET_ADMIN")
     require(
         any("/dev/net/tun" in str(device) for device in gluetun.get("devices", [])),
@@ -75,7 +80,11 @@ def main() -> None:
                 f"{service_name} port {port.get('target')} is not bound to loopback",
             )
 
-    require(bool(services["seerr"].get("healthcheck", {}).get("test")), "Seerr healthcheck is missing")
+    seerr = services["seerr"]
+    require(bool(seerr.get("healthcheck", {}).get("test")), "Seerr healthcheck is missing")
+    require(seerr.get("user") in (None, "1000:1000"), "Seerr must run as its documented UID 1000")
+    seerr_config = find_mount(seerr, "/app/config")
+    require(seerr_config is not None, "Seerr config mount is missing")
     print("Compose structural tests passed.")
 
 
