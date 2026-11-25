@@ -317,7 +317,28 @@ def first_profile(response: dict, key: str = "profiles") -> dict:
     return values[0]
 
 
+def configure_seerr_libraries(seerr: Api) -> None:
+    # Seerr keeps its own enabled-library list; synchronize it from Jellyfin
+    # and enable every library created/available on the media server.
+    seerr.request("/settings/jellyfin/library/sync", "POST", {})
+    libraries = seerr.request("/settings/jellyfin/library")
+    if not libraries:
+        raise ApiError("Seerr did not discover any Jellyfin libraries")
+    for library in libraries:
+        library_id = library.get("id")
+        if not library_id:
+            raise ApiError("Seerr returned a Jellyfin library without an ID")
+        if not library.get("enabled", False):
+            encoded_id = urllib.parse.quote(str(library_id), safe="")
+            seerr.request(
+                f"/settings/jellyfin/library/{encoded_id}",
+                "PUT",
+                {"enabled": True},
+            )
+
+
 def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
+    configure_seerr_libraries(seerr)
     radarr_instances = seerr.request("/settings/radarr")
     if not radarr_instances:
         test = seerr.request(
