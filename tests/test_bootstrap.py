@@ -230,6 +230,90 @@ class SeerrIntegrationTests(unittest.TestCase):
             )
 
 
+class ProwlarrIntegrationTests(unittest.TestCase):
+    class FakeProwlarr:
+        def __init__(self):
+            self.calls = []
+            self.existing = [
+                {
+                    "id": 5,
+                    "name": "Remote Radarr",
+                    "implementation": "Radarr",
+                    "fields": [
+                        {"name": "baseUrl", "value": "http://remote-radarr:7878"},
+                        {"name": "apiKey", "value": "remote-key"},
+                    ],
+                }
+            ]
+            self.schemas = [
+                {
+                    "implementation": implementation,
+                    "fields": [
+                        {"name": "baseUrl", "value": ""},
+                        {"name": "prowlarrUrl", "value": ""},
+                        {"name": "apiKey", "value": ""},
+                        {"name": "authUsername", "value": ""},
+                        {"name": "authPassword", "value": ""},
+                    ],
+                }
+                for implementation in ("Radarr", "Sonarr")
+            ]
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            if path == "/applications":
+                if method == "GET":
+                    return self.existing
+                self.existing.append(data)
+                return data
+            if path == "/applications/schema":
+                return self.schemas
+            return {}
+
+    def test_adds_stack_apps_even_when_other_servers_exist(self):
+        fake = self.FakeProwlarr()
+        MODULE.ensure_prowlarr_apps(fake, "prowlarr-key", "radarr-key", "sonarr-key")
+
+        created = [
+            payload for path, method, payload in fake.calls
+            if path == "/applications" and method == "POST"
+        ]
+        self.assertEqual(len(created), 2)
+        radarr = next(item for item in created if item["implementation"] == "Radarr")
+        sonarr = next(item for item in created if item["implementation"] == "Sonarr")
+        self.assertEqual(radarr["name"], "Radarr (Jelly Stack)")
+        self.assertEqual(
+            MODULE.schema_field_value(radarr, "baseUrl"),
+            "http://radarr:7878",
+        )
+        self.assertEqual(
+            MODULE.schema_field_value(sonarr, "baseUrl"),
+            "http://sonarr:8989",
+        )
+
+    def test_does_not_duplicate_existing_stack_apps(self):
+        fake = self.FakeProwlarr()
+        for implementation, base_url in (
+            ("Radarr", "http://radarr:7878"),
+            ("Sonarr", "http://sonarr:8989"),
+        ):
+            fake.existing.append(
+                {
+                    "id": len(fake.existing) + 1,
+                    "name": implementation,
+                    "implementation": implementation,
+                    "fields": [{"name": "baseUrl", "value": base_url}],
+                }
+            )
+
+        MODULE.ensure_prowlarr_apps(fake, "prowlarr-key", "radarr-key", "sonarr-key")
+        creates = [
+            call for call in fake.calls
+            if call[0] == "/applications" and call[1] == "POST"
+        ]
+        self.assertEqual(creates, [])
+
+
 class DownloadClientMigrationTests(unittest.TestCase):
     class FakeApi:
         headers = {"X-Api-Key": "test-key"}
