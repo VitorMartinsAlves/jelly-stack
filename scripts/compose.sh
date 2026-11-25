@@ -37,6 +37,15 @@ unset TZ PUID PGID DATA_ROOT WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TY
 compose_args=(--env-file "$ROOT/.env" -f "$ROOT/compose.yaml")
 if [[ "$vpn_enabled" == true ]]; then
   [[ -f "$ROOT/compose.vpn.yaml" ]] || fail "compose.vpn.yaml não encontrado."
+
+  compose_version="$(docker compose version --short 2>/dev/null)"
+  compose_version="${compose_version#v}"
+  compose_major="${compose_version%%.*}"
+  compose_rest="${compose_version#*.}"
+  compose_minor="${compose_rest%%.*}"
+  [[ "$compose_major" =~ ^[0-9]+$ && "$compose_minor" =~ ^[0-9]+$ ]] || fail "Não foi possível identificar a versão do Docker Compose."
+  (( compose_major > 2 || (compose_major == 2 && compose_minor >= 24) )) || fail "O modo VPN exige Docker Compose v2.24.0 ou superior (suporte a !reset)."
+
   compose_args+=(-f "$ROOT/compose.vpn.yaml")
 fi
 
