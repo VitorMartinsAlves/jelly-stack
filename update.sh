@@ -20,6 +20,11 @@ docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuá
 
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env"
 
+# Impede que variáveis exportadas no shell sobreponham os valores do arquivo .env.
+unset TZ PUID PGID DATA_ROOT WEB_BIND_IP VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
+  WIREGUARD_PRIVATE_KEY WIREGUARD_ADDRESSES OPENVPN_USER OPENVPN_PASSWORD OPENVPN_PROTOCOL \
+  COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
+
 read_env() {
   local key="$1"
   sed -n "s/^${key}=//p" .env | head -n 1 | tr -d '\r'
