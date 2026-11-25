@@ -85,6 +85,12 @@ write_wireguard_env "$TMP_DIR/root-data.env"
 sed -i 's|^DATA_ROOT=.*|DATA_ROOT=/|' "$TMP_DIR/root-data.env"
 expect_fail "DATA_ROOT apontando para /" "$TMP_DIR/root-data.env"
 
+write_wireguard_env "$TMP_DIR/quoted-root-data.env"
+sed 's|^DATA_ROOT=.*|DATA_ROOT="/"|' "$TMP_DIR/quoted-root-data.env" > "$TMP_DIR/quoted-root-data-double.env"
+expect_fail "DATA_ROOT raiz entre aspas duplas" "$TMP_DIR/quoted-root-data-double.env"
+sed "s|^DATA_ROOT=.*|DATA_ROOT='/'|" "$TMP_DIR/quoted-root-data.env" > "$TMP_DIR/quoted-root-data-single.env"
+expect_fail "DATA_ROOT raiz entre aspas simples" "$TMP_DIR/quoted-root-data-single.env"
+
 cat > "$TMP_DIR/valid-openvpn.env" <<'EOF'
 VPN_SERVICE_PROVIDER=protonvpn
 VPN_TYPE=openvpn
