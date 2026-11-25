@@ -7,6 +7,26 @@ x-logging: &default-logging
     max-file: "3"
 
 services:
+  deluge-init:
+    image: python:3.12-alpine
+    container_name: jelly-deluge-init
+    entrypoint: ["python3", "/bootstrap/init_deluge.py"]
+    environment:
+      STACK_ADMIN_USERNAME: ${STACK_ADMIN_USERNAME:-admin}
+      STACK_ADMIN_PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
+      DELUGE_CONFIG_DIR: /config
+    volumes:
+      - type: bind
+        source: ./bootstrap
+        target: /bootstrap
+        read_only: true
+      - type: bind
+        source: ./config/deluge
+        target: /config
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+
   deluge:
     image: lscr.io/linuxserver/deluge:latest
     container_name: jelly-deluge
@@ -30,6 +50,9 @@ services:
         protocol: tcp
     networks:
       - media
+    depends_on:
+      deluge-init:
+        condition: service_completed_successfully
     init: true
     restart: unless-stopped
     security_opt:
@@ -43,6 +66,10 @@ services:
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
       TZ: ${TZ:-America/Sao_Paulo}
+      PROWLARR__AUTH__METHOD: Forms
+      PROWLARR__AUTH__REQUIRED: Enabled
+      PROWLARR__AUTH__USERNAME: ${STACK_ADMIN_USERNAME:-admin}
+      PROWLARR__AUTH__PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
     volumes:
       - type: bind
         source: ./config/prowlarr
@@ -68,6 +95,10 @@ services:
       PGID: ${PGID:-1000}
       TZ: ${TZ:-America/Sao_Paulo}
       UMASK: "002"
+      RADARR__AUTH__METHOD: Forms
+      RADARR__AUTH__REQUIRED: Enabled
+      RADARR__AUTH__USERNAME: ${STACK_ADMIN_USERNAME:-admin}
+      RADARR__AUTH__PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
     volumes:
       - type: bind
         source: ./config/radarr
@@ -96,6 +127,10 @@ services:
       PGID: ${PGID:-1000}
       TZ: ${TZ:-America/Sao_Paulo}
       UMASK: "002"
+      SONARR__AUTH__METHOD: Forms
+      SONARR__AUTH__REQUIRED: Enabled
+      SONARR__AUTH__USERNAME: ${STACK_ADMIN_USERNAME:-admin}
+      SONARR__AUTH__PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
     volumes:
       - type: bind
         source: ./config/sonarr
@@ -182,6 +217,43 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
     logging: *default-logging
+
+  bootstrap:
+    image: python:3.12-alpine
+    container_name: jelly-bootstrap
+    entrypoint: ["python3", "/bootstrap/bootstrap.py"]
+    environment:
+      STACK_ADMIN_USERNAME: ${STACK_ADMIN_USERNAME:-admin}
+      STACK_ADMIN_PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
+      BOOTSTRAP_TIMEOUT: ${BOOTSTRAP_TIMEOUT:-600}
+      CONFIG_ROOT: /config
+    volumes:
+      - type: bind
+        source: ./bootstrap
+        target: /bootstrap
+        read_only: true
+      - type: bind
+        source: ./config
+        target: /config
+        read_only: true
+    networks:
+      - media
+    depends_on:
+      jellyfin:
+        condition: service_started
+      radarr:
+        condition: service_started
+      sonarr:
+        condition: service_started
+      prowlarr:
+        condition: service_started
+      deluge:
+        condition: service_started
+      seerr:
+        condition: service_started
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
 
 networks:
   media:
