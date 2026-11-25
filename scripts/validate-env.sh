@@ -96,6 +96,9 @@ done
 
 # Evita que uma configuração acidental monte todo o filesystem do host em /data.
 data_root="${data_root:-./data}"
+case "$data_root" in
+  \"*|\'*) fail "DATA_ROOT deve ser informado sem aspas no arquivo .env." ;;
+esac
 env_dir="$(cd "$(dirname "$ENV_FILE")" && pwd -P)"
 if [[ "$data_root" = /* ]]; then
   data_path="$data_root"
