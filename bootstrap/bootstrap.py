@@ -139,6 +139,7 @@ def set_schema_fields(
     schema: dict, values: dict[str, Any], required: set[str] | None = None
 ) -> dict:
     fields = schema.get("fields")
+    required_fields = required if required is not None else set(values)
     if isinstance(fields, list):
         found = set()
         for field in fields:
@@ -146,22 +147,80 @@ def set_schema_fields(
             if name in values:
                 field["value"] = values[name]
                 found.add(name)
-        missing = (required if required is not None else set(values)) - found
-        if missing:
-            raise ApiError(f"Schema is missing required fields: {', '.join(sorted(missing))}")
     elif isinstance(fields, dict):
-        fields.update(values)
+        found = set(fields)
+        fields.update({name: value for name, value in values.items() if name in found})
     else:
         raise ApiError("Application schema has no configurable fields")
+
+    missing = required_fields - found
+    if missing:
+        raise ApiError(f"Schema is missing required fields: {', '.join(sorted(missing))}")
     return schema
+
+
+def schema_field_value(resource: dict, field_name: str) -> Any:
+    fields = resource.get("fields")
+    if isinstance(fields, list):
+        return next(
+            (field.get("value") for field in fields if field.get("name") == field_name),
+            None,
+        )
+    if isinstance(fields, dict):
+        return fields.get(field_name)
+    return None
+
+
+def unique_resource_name(base_name: str, resources: list[dict]) -> str:
+    existing_names = {
+        str(resource.get("name", "")).casefold()
+        for resource in resources
+    }
+    if base_name.casefold() not in existing_names:
+        return base_name
+
+    candidate = f"{base_name} (Jelly Stack)"
+    suffix = 2
+    while candidate.casefold() in existing_names:
+        candidate = f"{base_name} (Jelly Stack {suffix})"
+        suffix += 1
+    return candidate
+
+
+def has_instance(resources: list[dict], hostname: str, port: int) -> bool:
+    return any(
+        str(resource.get("hostname", "")).casefold() == hostname.casefold()
+        and int(resource.get("port") or 0) == port
+        for resource in resources
+    )
+
+
+def first_root_folder(response: dict, expected_path: str) -> str:
+    folders = response.get("rootFolders") or []
+    expected = expected_path.rstrip("/")
+    for folder in folders:
+        path = str(folder.get("path", "")).rstrip("/")
+        if path == expected:
+            return str(folder["path"])
+    raise ApiError(f"Seerr did not return the expected root folder {expected_path}")
 
 
 def ensure_download_client(service: str, api: Api, password: str) -> None:
     existing = arr_request(api, "/downloadclient")
-    if any(item.get("implementation") == "Deluge" for item in existing):
+    if any(
+        str(item.get("implementation", "")).casefold() == "deluge"
+        and str(schema_field_value(item, "host") or "").casefold() == DELUGE_HOST.casefold()
+        and int(schema_field_value(item, "port") or 0) == 8112
+        for item in existing
+    ):
         return
     schema = schema_object(api, "/downloadclient/schema", "Deluge")
-    schema.update({"name": "Deluge", "enable": True, "protocol": "torrent", "priority": 1})
+    schema.update({
+        "name": unique_resource_name("Deluge", existing),
+        "enable": True,
+        "protocol": "torrent",
+        "priority": 1,
+    })
     deluge_values = {
         "host": DELUGE_HOST,
         "port": 8112,
@@ -193,7 +252,13 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
         ("Sonarr", "http://sonarr:8989", sonarr_key),
     )
     for implementation, base_url, key in desired:
-        if any(str(item.get("implementation", "")).lower() == implementation.lower() for item in existing):
+        already_connected = any(
+            str(item.get("implementation", "")).casefold() == implementation.casefold()
+            and str(schema_field_value(item, "baseUrl") or "").rstrip("/").casefold()
+            == base_url.rstrip("/").casefold()
+            for item in existing
+        )
+        if already_connected:
             continue
         schema = next(
             (copy.deepcopy(item) for item in schemas
@@ -217,9 +282,14 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
                 "authUsername", "authPassword",
             },
         )
-        schema.update({"name": implementation, "implementation": implementation, "enable": True})
+        schema.update({
+            "name": unique_resource_name(implementation, existing),
+            "implementation": implementation,
+            "enable": True,
+        })
         arr_request(prowlarr, "/applications/test", "POST", schema)
-        arr_request(prowlarr, "/applications", "POST", schema)
+        created = arr_request(prowlarr, "/applications", "POST", schema)
+        existing.append(created if isinstance(created, dict) else schema)
 
 
 def jellyfin_auth_header(token: str = "") -> dict[str, str]:
@@ -321,40 +391,56 @@ def first_profile(response: dict, key: str = "profiles") -> dict:
 
 
 def configure_seerr_libraries(seerr: Api) -> None:
-    # Seerr keeps its own enabled-library list; synchronize it from Jellyfin
-    # and enable every library created/available on the media server.
+    # Only enable the two libraries created by this stack. A user's other
+    # disabled Jellyfin libraries must remain disabled across repeated deploys.
     seerr.request("/settings/jellyfin/library/sync", "POST", {})
     libraries = seerr.request("/settings/jellyfin/library")
     if not libraries:
         raise ApiError("Seerr did not discover any Jellyfin libraries")
+
+    desired_names = {"movies", "tv shows"}
+    found_names = {
+        str(library.get("name", "")).strip().casefold()
+        for library in libraries
+    }
+    missing_names = desired_names - found_names
+    if missing_names:
+        raise ApiError(
+            "Seerr did not discover the stack libraries: "
+            + ", ".join(sorted(missing_names))
+        )
+
     for library in libraries:
+        name = str(library.get("name", "")).strip().casefold()
         library_id = library.get("id")
+        if name not in desired_names or library.get("enabled", False):
+            continue
         if not library_id:
-            raise ApiError("Seerr returned a Jellyfin library without an ID")
-        if not library.get("enabled", False):
-            encoded_id = urllib.parse.quote(str(library_id), safe="")
-            seerr.request(
-                f"/settings/jellyfin/library/{encoded_id}",
-                "PUT",
-                {"enabled": True},
-            )
+            raise ApiError(f"Seerr library {library.get('name', '<unnamed>')} has no ID")
+        encoded_id = urllib.parse.quote(str(library_id), safe="")
+        seerr.request(
+            f"/settings/jellyfin/library/{encoded_id}",
+            "PUT",
+            {"enabled": True},
+        )
 
 
 def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
     configure_seerr_libraries(seerr)
     radarr_instances = seerr.request("/settings/radarr")
-    if not radarr_instances:
+    if not has_instance(radarr_instances, "radarr", 7878):
         test = seerr.request(
             "/settings/radarr/test",
             "POST",
             {"hostname": "radarr", "port": 7878, "apiKey": radarr_key, "useSsl": False, "baseUrl": ""},
         )
         profile = first_profile(test)
+        active_directory = first_root_folder(test, "/data/media/movies")
         seerr.request(
             "/settings/radarr",
             "POST",
             {
-                "name": "Radarr",
+                "name": unique_resource_name("Radarr", radarr_instances),
                 "hostname": "radarr",
                 "port": 7878,
                 "apiKey": radarr_key,
@@ -362,24 +448,25 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
                 "baseUrl": "",
                 "activeProfileId": profile["id"],
                 "activeProfileName": profile["name"],
-                "activeDirectory": "/data/media/movies",
+                "activeDirectory": active_directory,
                 "is4k": False,
                 "minimumAvailability": "released",
-                "isDefault": True,
+                "isDefault": not any(item.get("isDefault", False) for item in radarr_instances),
                 "syncEnabled": True,
             },
         )
 
     sonarr_instances = seerr.request("/settings/sonarr")
-    if not sonarr_instances:
+    if not has_instance(sonarr_instances, "sonarr", 8989):
         test = seerr.request(
             "/settings/sonarr/test",
             "POST",
             {"hostname": "sonarr", "port": 8989, "apiKey": sonarr_key, "useSsl": False, "baseUrl": ""},
         )
         profile = first_profile(test)
+        active_directory = first_root_folder(test, "/data/media/tv")
         payload: dict[str, Any] = {
-            "name": "Sonarr",
+            "name": unique_resource_name("Sonarr", sonarr_instances),
             "hostname": "sonarr",
             "port": 8989,
             "apiKey": sonarr_key,
@@ -387,10 +474,10 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
             "baseUrl": "",
             "activeProfileId": profile["id"],
             "activeProfileName": profile["name"],
-            "activeDirectory": "/data/media/tv",
+            "activeDirectory": active_directory,
             "is4k": False,
             "enableSeasonFolders": True,
-            "isDefault": True,
+            "isDefault": not any(item.get("isDefault", False) for item in sonarr_instances),
             "syncEnabled": True,
         }
         languages = test.get("languageProfiles") or []
