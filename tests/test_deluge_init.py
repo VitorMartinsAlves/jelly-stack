@@ -20,6 +20,8 @@ class DelugeInitTests(unittest.TestCase):
             env = os.environ.copy()
             env["STACK_ADMIN_USERNAME"] = "admin"
             env["STACK_ADMIN_PASSWORD"] = "unit-test-password"
+            env["PUID"] = str(os.getuid())
+            env["PGID"] = str(os.getgid())
             env["DELUGE_CONFIG_DIR"] = str(config)
 
             first = subprocess.run(
@@ -35,6 +37,8 @@ class DelugeInitTests(unittest.TestCase):
             ).hexdigest()
             self.assertEqual(web["pwd_sha1"], expected)
             self.assertEqual(web["port"], 8112)
+            self.assertEqual((config / "web.conf").stat().st_uid, os.getuid())
+            self.assertEqual((config / "web.conf").stat().st_gid, os.getgid())
 
             core_lines = (config / "core.conf").read_text(encoding="utf-8").splitlines()
             core = json.loads(core_lines[1])
