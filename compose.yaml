@@ -192,7 +192,6 @@ services:
       TZ: ${TZ:-America/Sao_Paulo}
       PORT: "5055"
       LOG_LEVEL: info
-      SEERR_ADMIN_EMAIL: ${SEERR_ADMIN_EMAIL:-admin@localhost}
     volumes:
       - type: bind
         source: ./config/seerr
@@ -229,6 +228,7 @@ services:
     environment:
       STACK_ADMIN_USERNAME: ${STACK_ADMIN_USERNAME:-admin}
       STACK_ADMIN_PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
+      SEERR_ADMIN_EMAIL: ${SEERR_ADMIN_EMAIL:-admin@localhost}
       BOOTSTRAP_TIMEOUT: ${BOOTSTRAP_TIMEOUT:-600}
       VPN_ENABLED: ${VPN_ENABLED:-false}
       CONFIG_ROOT: /config
