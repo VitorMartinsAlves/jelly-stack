@@ -21,6 +21,8 @@ USERNAME = os.environ.get("STACK_ADMIN_USERNAME", "admin")
 PASSWORD = os.environ["STACK_ADMIN_PASSWORD"]
 TIMEOUT = max(60, int(os.environ.get("BOOTSTRAP_TIMEOUT", "600")))
 BOOTSTRAP_DEADLINE = time.monotonic() + TIMEOUT
+VPN_ENABLED = os.environ.get("VPN_ENABLED", "false").lower() == "true"
+DELUGE_HOST = "gluetun" if VPN_ENABLED else "deluge"
 CONFIG = Path(os.environ.get("CONFIG_ROOT", "/config"))
 SERVICES = {
     "radarr": ("http://radarr:7878", "radarr", 7878, "/api/v3"),
@@ -162,7 +164,7 @@ def ensure_download_client(service: str, api: Api, password: str) -> None:
     schema = set_schema_fields(
         schema,
         {
-            "host": "deluge",
+            "host": DELUGE_HOST,
             "port": 8112,
             "password": password,
             "useSsl": False,
@@ -364,7 +366,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
 
 def verify_deluge(password: str) -> None:
     jar = http.cookiejar.CookieJar()
-    api = Api("http://deluge:8112", jar)
+    api = Api(f"http://{DELUGE_HOST}:8112", jar)
 
     def login(candidate: str) -> bool:
         result = api.request(
