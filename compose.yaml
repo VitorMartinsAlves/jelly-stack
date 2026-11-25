@@ -1,5 +1,11 @@
 name: jelly-stack
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   gluetun:
     image: qmcgaw/gluetun:latest
@@ -20,13 +26,16 @@ services:
       SERVER_COUNTRIES: ${VPN_SERVER_COUNTRIES:-Brazil}
       FIREWALL_INPUT_PORTS: "8112"
     ports:
-      # Deluge WebUI: publicado apenas no próprio VPS por padrão.
-      - "${WEB_BIND_IP:-127.0.0.1}:8112:8112/tcp"
+      - target: 8112
+        published: "8112"
+        host_ip: ${WEB_BIND_IP:-127.0.0.1}
+        protocol: tcp
     networks:
       - media
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
   deluge:
     image: lscr.io/linuxserver/deluge:latest
@@ -34,7 +43,7 @@ services:
     network_mode: "service:gluetun"
     depends_on:
       gluetun:
-        condition: service_started
+        condition: service_healthy
     environment:
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
@@ -42,12 +51,17 @@ services:
       UMASK: "002"
       DELUGE_LOGLEVEL: error
     volumes:
-      - ./config/deluge:/config
-      - ${DATA_ROOT:-./data}:/data
+      - type: bind
+        source: ./config/deluge
+        target: /config
+      - type: bind
+        source: ${DATA_ROOT:-./data}
+        target: /data
     init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
   prowlarr:
     image: lscr.io/linuxserver/prowlarr:latest
@@ -57,15 +71,21 @@ services:
       PGID: ${PGID:-1000}
       TZ: ${TZ:-America/Sao_Paulo}
     volumes:
-      - ./config/prowlarr:/config
+      - type: bind
+        source: ./config/prowlarr
+        target: /config
     ports:
-      - "${WEB_BIND_IP:-127.0.0.1}:9696:9696/tcp"
+      - target: 9696
+        published: "9696"
+        host_ip: ${WEB_BIND_IP:-127.0.0.1}
+        protocol: tcp
     networks:
       - media
     init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
   radarr:
     image: lscr.io/linuxserver/radarr:latest
@@ -76,16 +96,24 @@ services:
       TZ: ${TZ:-America/Sao_Paulo}
       UMASK: "002"
     volumes:
-      - ./config/radarr:/config
-      - ${DATA_ROOT:-./data}:/data
+      - type: bind
+        source: ./config/radarr
+        target: /config
+      - type: bind
+        source: ${DATA_ROOT:-./data}
+        target: /data
     ports:
-      - "${WEB_BIND_IP:-127.0.0.1}:7878:7878/tcp"
+      - target: 7878
+        published: "7878"
+        host_ip: ${WEB_BIND_IP:-127.0.0.1}
+        protocol: tcp
     networks:
       - media
     init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
   sonarr:
     image: lscr.io/linuxserver/sonarr:latest
@@ -96,16 +124,24 @@ services:
       TZ: ${TZ:-America/Sao_Paulo}
       UMASK: "002"
     volumes:
-      - ./config/sonarr:/config
-      - ${DATA_ROOT:-./data}:/data
+      - type: bind
+        source: ./config/sonarr
+        target: /config
+      - type: bind
+        source: ${DATA_ROOT:-./data}
+        target: /data
     ports:
-      - "${WEB_BIND_IP:-127.0.0.1}:8989:8989/tcp"
+      - target: 8989
+        published: "8989"
+        host_ip: ${WEB_BIND_IP:-127.0.0.1}
+        protocol: tcp
     networks:
       - media
     init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
   jellyfin:
     image: jellyfin/jellyfin:latest
@@ -114,17 +150,28 @@ services:
     environment:
       TZ: ${TZ:-America/Sao_Paulo}
     volumes:
-      - ./config/jellyfin:/config
-      - ./config/jellyfin/cache:/cache
-      - ${DATA_ROOT:-./data}/media:/media:ro
+      - type: bind
+        source: ./config/jellyfin
+        target: /config
+      - type: bind
+        source: ./config/jellyfin/cache
+        target: /cache
+      - type: bind
+        source: ${DATA_ROOT:-./data}/media
+        target: /media
+        read_only: true
     ports:
-      - "${WEB_BIND_IP:-127.0.0.1}:8096:8096/tcp"
+      - target: 8096
+        published: "8096"
+        host_ip: ${WEB_BIND_IP:-127.0.0.1}
+        protocol: tcp
     networks:
       - media
     init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
   seerr:
     image: ghcr.io/seerr-team/seerr:latest
@@ -135,9 +182,14 @@ services:
       PORT: "5055"
       LOG_LEVEL: info
     volumes:
-      - ./config/seerr:/app/config
+      - type: bind
+        source: ./config/seerr
+        target: /app/config
     ports:
-      - "${WEB_BIND_IP:-127.0.0.1}:5055:5055/tcp"
+      - target: 5055
+        published: "5055"
+        host_ip: ${WEB_BIND_IP:-127.0.0.1}
+        protocol: tcp
     networks:
       - media
     depends_on:
@@ -155,6 +207,7 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    logging: *default-logging
 
 networks:
   media:
