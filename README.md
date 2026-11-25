@@ -29,7 +29,7 @@ O arquivo .env.example já vem com estas credenciais:
 | Seerr | admin | Jelly071099@ (autenticação Jellyfin) |
 | Deluge | admin | Jelly071099@ |
 
-O Deluge WebUI usa a conta interna admin; sua API de autenticação recebe somente a senha. O Seerr autentica usando a conta Jellyfin, portanto não cria uma senha independente.
+O Deluge WebUI usa a conta interna admin; sua API de autenticação recebe somente a senha. O Seerr autentica usando a conta Jellyfin, portanto não cria uma senha independente. O e-mail do proprietário começa como admin@localhost; substitua SEERR_ADMIN_EMAIL por um endereço real caso use notificações por e-mail.
 
 Altere STACK_ADMIN_USERNAME e STACK_ADMIN_PASSWORD no .env antes do primeiro deploy quando quiser usar outras credenciais. A senha deve ter pelo menos 10 caracteres.
 
@@ -51,6 +51,7 @@ Altere STACK_ADMIN_USERNAME e STACK_ADMIN_PASSWORD no .env antes do primeiro dep
 Ajuste apenas o que for necessário no .env:
 
 - STACK_ADMIN_USERNAME / STACK_ADMIN_PASSWORD: credenciais compartilhadas.
+- SEERR_ADMIN_EMAIL: e-mail do administrador do Seerr (padrão local admin@localhost).
 - PUID / PGID: usuário e grupo que terão os arquivos de mídia.
 - DATA_ROOT: raiz dos downloads e da biblioteca. Use caminho absoluto para outro disco.
 - WEB_BIND_IP: 127.0.0.1 por padrão; para Tailscale, use o IP Tailscale da VPS.
