@@ -10,6 +10,9 @@ fail() {
 }
 
 [[ "$(id -u)" -eq 0 ]] || fail "Execute: sudo bash ./update.sh"
+command -v flock >/dev/null 2>&1 || fail "flock não encontrado. Instale o pacote util-linux."
+exec 9>/run/lock/jelly-stack.lock
+flock -n 9 || fail "Outra operação do Jelly Stack já está em andamento."
 command -v docker >/dev/null 2>&1 || fail "Docker não está instalado."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin não encontrado."
 docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
