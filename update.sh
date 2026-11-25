@@ -1,23 +1,44 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
-[[ "$(id -u)" -eq 0 ]] || { echo "Execute: sudo bash ./update.sh" >&2; exit 1; }
-[[ -f .env ]] || { echo "Arquivo .env não encontrado." >&2; exit 1; }
-mkdir -p backups
-STAMP="$(date +%Y%m%d-%H%M%S)"
-# Para os serviços antes do backup para evitar cópias inconsistentes dos bancos SQLite.
-docker compose --env-file .env stop
-if tar -czf "backups/config-${STAMP}.tar.gz" config; then
-  docker compose --env-file .env start
-else
-  docker compose --env-file .env start
-  echo "Backup falhou; atualização cancelada." >&2
+
+fail() {
+  printf 'ERRO: %s\n' "$*" >&2
   exit 1
-fi
+}
+
+[[ "$(id -u)" -eq 0 ]] || fail "Execute: sudo bash ./update.sh"
+command -v docker >/dev/null 2>&1 || fail "Docker não está instalado."
+docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin não encontrado."
+docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
+[[ -f .env ]] || fail "Arquivo .env não encontrado."
+
+docker compose --env-file .env config -q
+mkdir -p backups
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+BACKUP="$ROOT/backups/config-$STAMP.tar.gz"
+
+restart_stack() {
+  docker compose --env-file .env start >/dev/null 2>&1 || true
+}
+
+# Interrompe os serviços somente durante o backup dos bancos/configurações.
+# O trap tenta reativá-los mesmo se o tar falhar.
+trap restart_stack EXIT
+docker compose --env-file .env stop
+tar -czf "$BACKUP" --exclude='config/jellyfin/cache' -C "$ROOT" config .env
+chmod 600 "$BACKUP"
+docker compose --env-file .env start
+trap - EXIT
+
 find backups -type f -name 'config-*.tar.gz' -mtime +21 -delete
+
 docker compose --env-file .env pull
 docker compose --env-file .env up -d
-docker image prune -f >/dev/null
-
 docker compose --env-file .env ps
+
+printf '\nAtualização concluída. Backup salvo em %s\n' "$BACKUP"
+printf 'O backup inclui config e .env; a mídia em DATA_ROOT não é copiada.\n'
