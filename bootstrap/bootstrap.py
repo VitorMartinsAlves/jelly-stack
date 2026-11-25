@@ -363,14 +363,41 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
 
 
 def verify_deluge(password: str) -> None:
-    api = Api("http://deluge:8112")
-    result = api.request(
-        "/json",
-        "POST",
-        {"method": "auth.login", "params": [password], "id": 1},
+    jar = http.cookiejar.CookieJar()
+    api = Api("http://deluge:8112", jar)
+
+    def login(candidate: str) -> bool:
+        result = api.request(
+            "/json",
+            "POST",
+            {"method": "auth.login", "params": [candidate], "id": 1},
+            {"X-Requested-With": "XMLHttpRequest"},
+        )
+        return isinstance(result, dict) and result.get("result") is True
+
+    if login(password):
+        return
+
+    # Migrate only Deluge's documented first-run password. Any custom password
+    # is preserved and must be aligned by the operator instead of being reset.
+    if login("deluge"):
+        changed = api.request(
+            "/json",
+            "POST",
+            {
+                "method": "auth.change_password",
+                "params": ["deluge", password],
+                "id": 2,
+            },
+            {"X-Requested-With": "XMLHttpRequest"},
+        )
+        if isinstance(changed, dict) and changed.get("result") is True and login(password):
+            return
+
+    raise ApiError(
+        "Deluge WebUI password does not match STACK_ADMIN_PASSWORD "
+        "and is not the untouched default password"
     )
-    if not isinstance(result, dict) or result.get("result") is not True:
-        raise ApiError("Deluge WebUI rejected the configured password")
 
 
 def main() -> None:
