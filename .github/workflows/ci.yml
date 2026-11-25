@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Lint and validate stack
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+
+      - name: Check Bash syntax
+        run: |
+          bash -n deploy.sh update.sh scripts/validate-env.sh tests/test-env-validation.sh
+
+      - name: ShellCheck
+        run: shellcheck deploy.sh update.sh scripts/validate-env.sh tests/test-env-validation.sh
+
+      - name: Test environment validation
+        run: bash tests/test-env-validation.sh
+
+      - name: Render and validate Docker Compose
+        run: |
+          cat > .env.ci <<'EOF'
+          TZ=America/Sao_Paulo
+          PUID=1000
+          PGID=1000
+          DATA_ROOT=./data
+          WEB_BIND_IP=127.0.0.1
+          VPN_SERVICE_PROVIDER=protonvpn
+          VPN_TYPE=wireguard
+          VPN_SERVER_COUNTRIES=Brazil
+          WIREGUARD_PRIVATE_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          WIREGUARD_ADDRESSES=10.2.0.2/32
+          OPENVPN_USER=
+          OPENVPN_PASSWORD=
+          OPENVPN_PROTOCOL=udp
+          EOF
+          docker compose version
+          docker compose --env-file .env.ci config --format json > "$RUNNER_TEMP/compose.json"
+          python3 tests/test_compose.py "$RUNNER_TEMP/compose.json"
+          rm -f .env.ci
