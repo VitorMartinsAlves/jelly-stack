@@ -4,50 +4,68 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-fail() { printf 'ERRO: %s\n' "$*" >&2; exit 1; }
-
-[[ "$(id -u)" -eq 0 ]] || fail "Execute como root: sudo bash ./deploy.sh"
-command -v docker >/dev/null 2>&1 || fail "Docker não está instalado. Instale Docker Engine + Docker Compose plugin primeiro."
-docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin não encontrado. Instale o plugin 'docker-compose-plugin'."
-[[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure as credenciais da VPN."
-
-get_env() {
-  local key="$1"
-  sed -n "s/^${key}=//p" .env | head -n1 | tr -d '\r'
+fail() {
+  printf 'ERRO: %s\n' "$*" >&2
+  exit 1
 }
 
-provider="$(get_env VPN_SERVICE_PROVIDER)"
-vpn_type="$(get_env VPN_TYPE)"
-wg_key="$(get_env WIREGUARD_PRIVATE_KEY)"
-openvpn_user="$(get_env OPENVPN_USER)"
-openvpn_password="$(get_env OPENVPN_PASSWORD)"
+[[ "$(id -u)" -eq 0 ]] || fail "Execute como root: sudo bash ./deploy.sh"
+command -v docker >/dev/null 2>&1 || fail "Docker não está instalado."
+docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin não encontrado."
+docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
+[[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure a VPN."
 
-[[ -n "$provider" && "$provider" != "CHANGE_ME" ]] || fail "Preencha VPN_SERVICE_PROVIDER no .env."
-case "${vpn_type:-wireguard}" in
-  wireguard)
-    [[ -n "$wg_key" && "$wg_key" != "CHANGE_ME" ]] || fail "Preencha WIREGUARD_PRIVATE_KEY no .env."
-    ;;
-  openvpn)
-    [[ -n "$openvpn_user" && -n "$openvpn_password" ]] || fail "Preencha OPENVPN_USER e OPENVPN_PASSWORD no .env."
-    ;;
-  *) fail "VPN_TYPE deve ser wireguard ou openvpn." ;;
-esac
+bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env"
 
-PUID="$(get_env PUID)"; PUID="${PUID:-1000}"
-PGID="$(get_env PGID)"; PGID="${PGID:-1000}"
-DATA_ROOT="$(get_env DATA_ROOT)"; DATA_ROOT="${DATA_ROOT:-./data}"
-if [[ "$DATA_ROOT" = /* ]]; then DATA_PATH="$DATA_ROOT"; else DATA_PATH="$ROOT/$DATA_ROOT"; fi
+read_env() {
+  local key="$1"
+  sed -n "s/^${key}=//p" .env | head -n 1 | tr -d '\r'
+}
+
+PUID="$(read_env PUID)"
+PGID="$(read_env PGID)"
+DATA_ROOT="$(read_env DATA_ROOT)"
+WEB_BIND_IP="$(read_env WEB_BIND_IP)"
+PUID="${PUID:-1000}"
+PGID="${PGID:-1000}"
+DATA_ROOT="${DATA_ROOT:-./data}"
+WEB_BIND_IP="${WEB_BIND_IP:-127.0.0.1}"
+
+if [[ "$DATA_ROOT" = /* ]]; then
+  DATA_PATH="$DATA_ROOT"
+else
+  DATA_PATH="$ROOT/$DATA_ROOT"
+fi
+DATA_PATH="$(realpath -m -- "$DATA_PATH")"
+[[ "$DATA_PATH" != "/" ]] || fail "DATA_ROOT não pode ser o diretório raiz do sistema."
 
 mkdir -p \
-  config/{seerr,radarr,sonarr,prowlarr,deluge,jellyfin/cache} \
-  "$DATA_PATH"/{downloads/incomplete,downloads/complete,media/movies,media/tv} \
-  backups
-chown -R "$PUID:$PGID" config "$DATA_PATH"
+  "$ROOT/config/seerr" \
+  "$ROOT/config/radarr" \
+  "$ROOT/config/sonarr" \
+  "$ROOT/config/prowlarr" \
+  "$ROOT/config/deluge" \
+  "$ROOT/config/jellyfin/cache" \
+  "$ROOT/backups"
+
+# Cria e ajusta somente os diretórios usados pela stack. Não faz chown recursivo
+# na biblioteca: DATA_ROOT pode apontar para um disco com arquivos existentes.
+for dir in \
+  "$DATA_PATH/downloads" \
+  "$DATA_PATH/downloads/incomplete" \
+  "$DATA_PATH/downloads/complete" \
+  "$DATA_PATH/media" \
+  "$DATA_PATH/media/movies" \
+  "$DATA_PATH/media/tv"; do
+  install -d -o "$PUID" -g "$PGID" -m 2775 "$dir"
+done
+
+chown -R "$PUID:$PGID" "$ROOT/config"
 chmod 600 .env
 
-# Habilita o Docker no boot quando systemd está disponível.
-if command -v systemctl >/dev/null 2>&1; then
-  systemctl enable --now docker >/dev/null 2>&1 || true
+# Habilita o Docker no boot em hosts com systemd.
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  systemctl enable --now docker
 fi
 
 docker compose --env-file .env config -q
@@ -55,5 +73,9 @@ docker compose --env-file .env pull
 docker compose --env-file .env up -d
 docker compose --env-file .env ps
 
-printf '\nStack iniciado. Consulte README.md para acesso, integração e configuração inicial.\n'
-printf 'Atenção: mantenha WEB_BIND_IP em 127.0.0.1 ou use o IP Tailscale do VPS.\n'
+printf '\nStack iniciada. Consulte README.md para acesso e configuração dos aplicativos.\n'
+if [[ "$WEB_BIND_IP" == "0.0.0.0" ]]; then
+  printf 'AVISO: os painéis estão publicados em todas as interfaces. Proteja-os com firewall e HTTPS.\n' >&2
+else
+  printf 'Painéis vinculados a %s. Use o túnel SSH ou o IP Tailscale para acessá-los.\n' "$WEB_BIND_IP"
+fi
