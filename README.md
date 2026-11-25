@@ -152,7 +152,7 @@ Atualizar imagens com backup das configurações e do ambiente:
 
     sudo bash ./update.sh
 
-O update faz backup de config/ e .env, atualiza as imagens e reinicia os serviços. Backups com mais de 21 dias são removidos. A pasta de mídia em DATA_ROOT não é copiada; mantenha um backup separado dos arquivos.
+O update faz backup de config/ e .env, atualiza as imagens, reinicia os serviços e reaplica as integrações automáticas. Backups com mais de 21 dias são removidos. A pasta de mídia em DATA_ROOT não é copiada; mantenha um backup separado dos arquivos.
 
 ## Instalações existentes
 
