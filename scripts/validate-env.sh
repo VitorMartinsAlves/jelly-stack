@@ -53,34 +53,46 @@ valid_id() {
   (( 10#$value <= 2147483647 ))
 }
 
-provider="$(read_env VPN_SERVICE_PROVIDER)"
-vpn_type="$(read_env VPN_TYPE)"
-wg_key="$(read_env WIREGUARD_PRIVATE_KEY)"
-openvpn_user="$(read_env OPENVPN_USER)"
-openvpn_password="$(read_env OPENVPN_PASSWORD)"
-openvpn_protocol="$(read_env OPENVPN_PROTOCOL)"
+vpn_enabled="$(read_env VPN_ENABLED)"
+vpn_enabled="${vpn_enabled:-false}"
+case "$vpn_enabled" in
+  false)
+    ;;
+  true)
+    provider="$(read_env VPN_SERVICE_PROVIDER)"
+    vpn_type="$(read_env VPN_TYPE)"
+    wg_key="$(read_env WIREGUARD_PRIVATE_KEY)"
+    openvpn_user="$(read_env OPENVPN_USER)"
+    openvpn_password="$(read_env OPENVPN_PASSWORD)"
+    openvpn_protocol="$(read_env OPENVPN_PROTOCOL)"
+
+    [[ -n "$provider" && "$provider" != "CHANGE_ME" ]] || fail "Preencha VPN_SERVICE_PROVIDER quando VPN_ENABLED=true."
+
+    case "${vpn_type:-wireguard}" in
+      wireguard)
+        [[ -n "$wg_key" && "$wg_key" != "CHANGE_ME" ]] || fail "Preencha WIREGUARD_PRIVATE_KEY para WireGuard."
+        ;;
+      openvpn)
+        [[ -n "$openvpn_user" && -n "$openvpn_password" ]] || fail "Preencha OPENVPN_USER e OPENVPN_PASSWORD para OpenVPN."
+        case "${openvpn_protocol:-udp}" in
+          udp|tcp) ;;
+          *) fail "OPENVPN_PROTOCOL deve ser udp ou tcp." ;;
+        esac
+        ;;
+      *)
+        fail "VPN_TYPE deve ser wireguard ou openvpn."
+        ;;
+    esac
+    ;;
+  *)
+    fail "VPN_ENABLED deve ser true ou false."
+    ;;
+esac
+
 pu_id="$(read_env PUID)"
 pg_id="$(read_env PGID)"
 bind_ip="$(read_env WEB_BIND_IP)"
 data_root="$(read_env DATA_ROOT)"
-
-[[ -n "$provider" && "$provider" != "CHANGE_ME" ]] || fail "Preencha VPN_SERVICE_PROVIDER."
-
-case "${vpn_type:-wireguard}" in
-  wireguard)
-    [[ -n "$wg_key" && "$wg_key" != "CHANGE_ME" ]] || fail "Preencha WIREGUARD_PRIVATE_KEY para WireGuard."
-    ;;
-  openvpn)
-    [[ -n "$openvpn_user" && -n "$openvpn_password" ]] || fail "Preencha OPENVPN_USER e OPENVPN_PASSWORD para OpenVPN."
-    case "${openvpn_protocol:-udp}" in
-      udp|tcp) ;;
-      *) fail "OPENVPN_PROTOCOL deve ser udp ou tcp." ;;
-    esac
-    ;;
-  *)
-    fail "VPN_TYPE deve ser wireguard ou openvpn."
-    ;;
-esac
 
 pu_id="${pu_id:-1000}"
 pg_id="${pg_id:-1000}"
@@ -108,4 +120,4 @@ fi
 data_path="$(realpath -m -- "$data_path")"
 [[ "$data_path" != "/" ]] || fail "DATA_ROOT não pode resolver para o diretório raiz do sistema."
 
-printf 'Configuração de ambiente válida.\n'
+printf 'Configuração de ambiente válida. VPN_ENABLED=%s\n' "$vpn_enabled"
