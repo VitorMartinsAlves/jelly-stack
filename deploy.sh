@@ -84,18 +84,27 @@ done
 chown -R "1000:1000" "$ROOT/config/seerr"
 chmod 600 .env
 
-if ! bash "$ROOT/scripts/compose.sh" pull >/dev/null 2>&1; then
-  fail "Falha ao baixar as imagens Docker."
-fi
-if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null 2>&1; then
-  fail "Falha ao iniciar os serviços Docker."
-fi
-
-# Capture Compose output and print only the six credential records on success.
+# Keep successful deploy output limited to credentials, but retain actionable
+# Docker diagnostics whenever image pulling or container startup fails.
+compose_stderr="$(mktemp)"
 bootstrap_stdout="$(mktemp)"
 bootstrap_stderr="$(mktemp)"
 credentials_output="$(mktemp)"
-trap 'rm -f "$bootstrap_stdout" "$bootstrap_stderr" "$credentials_output"' EXIT
+cleanup() {
+  rm -f "$compose_stderr" "$bootstrap_stdout" "$bootstrap_stderr" "$credentials_output"
+}
+trap cleanup EXIT
+
+if ! bash "$ROOT/scripts/compose.sh" pull >/dev/null 2>"$compose_stderr"; then
+  cat "$compose_stderr" >&2
+  fail "Falha ao baixar as imagens Docker."
+fi
+
+: >"$compose_stderr"
+if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null 2>"$compose_stderr"; then
+  cat "$compose_stderr" >&2
+  fail "Falha ao iniciar os serviços Docker."
+fi
 
 if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps bootstrap \
   >"$bootstrap_stdout" 2>"$bootstrap_stderr"; then
@@ -105,9 +114,19 @@ fi
 
 grep -E '^(Jellyfin|Radarr|Sonarr|Prowlarr|Seerr|Deluge): ' \
   "$bootstrap_stdout" >"$credentials_output" || true
+
+for platform in Jellyfin Radarr Sonarr Prowlarr Seerr Deluge; do
+  count="$(grep -c "^\${platform}: " "$credentials_output" || true)"
+  [[ "$count" -eq 1 ]] || {
+    cat "$bootstrap_stderr" >&2
+    fail "O bootstrap não retornou exatamente uma credencial para \${platform}."
+  }
+done
+
 credential_count="$(wc -l <"$credentials_output")"
 [[ "$credential_count" -eq 6 ]] || {
   cat "$bootstrap_stderr" >&2
-  fail "O bootstrap terminou sem retornar todas as seis credenciais."
+  fail "O bootstrap retornou linhas de credenciais inesperadas."
 }
+
 cat "$credentials_output"
