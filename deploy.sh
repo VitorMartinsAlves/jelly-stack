@@ -12,6 +12,11 @@ fail() {
 [[ "$(id -u)" -eq 0 ]] || fail "Execute como root: sudo bash ./deploy.sh"
 command -v docker >/dev/null 2>&1 || fail "Docker não está instalado."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin não encontrado."
+
+# Habilita/inicia o Docker antes de testar a conexão com o daemon.
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  systemctl enable --now docker
+fi
 docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
 [[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure a VPN."
 
@@ -62,11 +67,6 @@ done
 
 chown -R "$PUID:$PGID" "$ROOT/config"
 chmod 600 .env
-
-# Habilita o Docker no boot em hosts com systemd.
-if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
-  systemctl enable --now docker
-fi
 
 docker compose --env-file .env config -q
 docker compose --env-file .env pull
