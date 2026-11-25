@@ -34,10 +34,10 @@ services:
       - media
     healthcheck:
       test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
-      retries: 1
-      start_period: 10s
+      retries: 5
+      start_period: 20s
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
