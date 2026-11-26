@@ -328,6 +328,44 @@ class ProwlarrIntegrationTests(unittest.TestCase):
         self.assertEqual(creates, [])
 
 
+class InternetArchiveIndexerTests(unittest.TestCase):
+    class FakeProwlarr:
+        def __init__(self, existing=None):
+            self.existing = list(existing or [])
+            self.calls = []
+            self.schemas = [{
+                "name": "Internet Archive",
+                "definitionName": "internetarchive",
+                "implementation": "Cardigann",
+                "enable": False,
+                "fields": [{"name": "definitionFile", "value": "internetarchive"}],
+            }]
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            if path == "/indexer":
+                if method == "GET":
+                    return self.existing
+                self.existing.append(data)
+                return data
+            if path == "/indexer/schema":
+                return self.schemas
+            return {}
+
+    def test_adds_legal_internet_archive_indexer_once(self):
+        fake = self.FakeProwlarr()
+        MODULE.ensure_internet_archive_indexer(fake)
+        MODULE.ensure_internet_archive_indexer(fake)
+
+        created = [
+            payload for path, method, payload in fake.calls
+            if path == "/indexer" and method == "POST"
+        ]
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0]["name"], "Internet Archive (Public Domain)")
+        self.assertTrue(created[0]["enable"])
+        self.assertIn(("/indexer/test", "POST", created[0]), fake.calls)
+
 class DownloadClientMigrationTests(unittest.TestCase):
     class FakeApi:
         headers = {"X-Api-Key": "test-key"}
