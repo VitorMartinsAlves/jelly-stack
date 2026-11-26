@@ -407,13 +407,17 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
 
 
 def jellyfin_auth_header(token: str = "") -> dict[str, str]:
+    # Jellyfin 12 disables legacy X-Emby-Authorization by default and
+    # requires App/DeviceName in the standard Authorization header.
+    # Keep Client/Device aliases too for compatibility with older servers.
     auth = (
-        'MediaBrowser Client="Jelly Stack Bootstrap", Device="Docker", '
-        'DeviceId="jelly-stack-bootstrap", Version="1.0.0"'
+        'MediaBrowser App="Jelly Stack Bootstrap", '
+        'DeviceName="Docker", DeviceId="jelly-stack-bootstrap", Version="1.0.0", '
+        'Client="Jelly Stack Bootstrap", Device="Docker"'
     )
     if token:
         auth += f', Token="{token}"'
-    return {"X-Emby-Authorization": auth}
+    return {"Authorization": auth}
 
 
 def ensure_jellyfin() -> tuple[str, str]:
