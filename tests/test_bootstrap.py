@@ -87,6 +87,44 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(values["apiKey"], "x")
 
 
+class JellyfinStartupTests(unittest.TestCase):
+    class FakeJellyfin:
+        def __init__(self):
+            self.calls = []
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            if path == "/System/Info/Public":
+                return {"StartupWizardCompleted": False}
+            if path == "/Startup/User" and method == "GET":
+                return {"Name": "User"}
+            if path == "/Users/AuthenticateByName":
+                return {"AccessToken": "token", "User": {"Id": "user-id"}}
+            if path == "/Library/VirtualFolders":
+                return []
+            return None
+
+    def test_initializes_first_user_before_setting_password_and_completing_wizard(self):
+        fake = self.FakeJellyfin()
+        original_api = MODULE.Api
+        try:
+            MODULE.Api = lambda *_args, **_kwargs: fake
+            MODULE.ensure_jellyfin()
+        finally:
+            MODULE.Api = original_api
+
+        paths = [(path, method) for path, method, _ in fake.calls]
+        self.assertLess(paths.index(("/Startup/User", "GET")), paths.index(("/Startup/User", "POST")))
+        self.assertLess(paths.index(("/Startup/User", "POST")), paths.index(("/Startup/Complete", "POST")))
+        configuration = next(
+            data for path, method, data in fake.calls
+            if path == "/Startup/Configuration" and method == "POST"
+        )
+        self.assertEqual(configuration["UICulture"], "pt-BR")
+        self.assertEqual(configuration["MetadataCountryCode"], "BR")
+        self.assertEqual(configuration["PreferredMetadataLanguage"], "pt-BR")
+
+
 class RadarrLanguageProfileTests(unittest.TestCase):
     class FakeRadarr:
         def __init__(self):
