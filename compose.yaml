@@ -55,7 +55,6 @@ services:
     depends_on:
       deluge-init:
         condition: service_completed_successfully
-    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -83,7 +82,6 @@ services:
         protocol: tcp
     networks:
       - media
-    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -118,7 +116,6 @@ services:
         protocol: tcp
     networks:
       - media
-    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -153,7 +150,6 @@ services:
         protocol: tcp
     networks:
       - media
-    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
