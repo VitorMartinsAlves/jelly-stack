@@ -86,13 +86,22 @@ def main() -> None:
 
     for service_name in ("deluge", "radarr", "sonarr"):
         require(
-            find_mount(services[service_name], "/data") is not None,
-            f"{service_name} must share the /data mount",
+            find_mount(services[service_name], "/data/downloads") is not None,
+            f"{service_name} must mount the shared downloads path",
         )
 
-    jellyfin_media = find_mount(services["jellyfin"], "/media")
-    require(jellyfin_media is not None, "Jellyfin must mount the media library")
-    require(jellyfin_media.get("read_only") is True, "Jellyfin media mount must be read-only")
+    require(
+        find_mount(services["radarr"], "/data/media/movies") is not None,
+        "Radarr must mount its configured movie library path",
+    )
+    require(
+        find_mount(services["sonarr"], "/data/media/tv") is not None,
+        "Sonarr must mount its configured series library path",
+    )
+    for target in ("/media/movies", "/media/tv"):
+        jellyfin_media = find_mount(services["jellyfin"], target)
+        require(jellyfin_media is not None, f"Jellyfin must mount {target}")
+        require(jellyfin_media.get("read_only") is True, f"Jellyfin {target} mount must be read-only")
 
     if mode == "direct":
         require("gluetun" not in services, "Gluetun must not start in direct mode")
