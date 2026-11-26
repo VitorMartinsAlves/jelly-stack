@@ -135,6 +135,20 @@ jobs:
           cat "$RUNNER_TEMP/bootstrap-second-run.log"
           sudo bash ./scripts/compose.sh ps
 
+      - name: Diagnose failed container startup
+        if: failure()
+        run: |
+          echo "=== Container status ==="
+          sudo bash ./scripts/compose.sh ps --all || true
+          echo "=== Radarr logs ==="
+          sudo bash ./scripts/compose.sh logs --no-color --tail=200 radarr || true
+          echo "=== Radarr config file metadata ==="
+          if [[ -d config/radarr ]]; then
+            sudo find config/radarr -maxdepth 1 -type f -printf '%f (%s bytes)\\n' || true
+          else
+            echo "config/radarr directory does not exist"
+          fi
+
       - name: Remove integration stack
         if: always()
         run: |
