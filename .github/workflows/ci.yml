@@ -85,6 +85,55 @@ jobs:
           cp .env.vpn.ci .env
           bash scripts/compose.sh config -q
 
+
+  integration:
+    name: Fresh install with real containers
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare isolated test environment
+        run: |
+          cat > .env <<'EOF'
+          STACK_ADMIN_USERNAME=admin
+          STACK_ADMIN_PASSWORD=ci-integration-test-password-123
+          SEERR_ADMIN_EMAIL=integration@example.invalid
+          BOOTSTRAP_TIMEOUT=600
+          TZ=Etc/UTC
+          PUID=1000
+          PGID=1000
+          DATA_ROOT=./data
+          WEB_BIND_IP=127.0.0.1
+          VPN_ENABLED=false
+          EOF
+
+      - name: Deploy complete stack
+        run: |
+          if ! sudo bash ./deploy.sh > "$RUNNER_TEMP/deploy.log" 2>&1; then
+            cat "$RUNNER_TEMP/deploy.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/deploy.log"
+
+      - name: Verify bootstrap is idempotent
+        run: |
+          if ! sudo bash ./scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap             > "$RUNNER_TEMP/bootstrap-second-run.log" 2>&1; then
+            cat "$RUNNER_TEMP/bootstrap-second-run.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/bootstrap-second-run.log"
+          sudo bash ./scripts/compose.sh ps
+
+      - name: Remove integration stack
+        if: always()
+        run: |
+          if [[ -f .env ]]; then
+            sudo bash ./scripts/compose.sh down --remove-orphans --volumes || true
+          fi
+          rm -f .env
+
       - name: Remove CI environment files
         if: always()
         run: rm -f .env .env.ci .env.vpn.ci
