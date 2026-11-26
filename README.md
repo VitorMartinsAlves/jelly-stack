@@ -14,7 +14,11 @@ Ao executar o deploy.sh, o bootstrap aguarda as APIs ficarem disponíveis e faz 
 
 O bootstrap é idempotente: pode ser executado novamente sem recriar usuários, apagar bibliotecas ou duplicar integrações já existentes. Configurações persistentes são preservadas.
 
-**Indexadores não são adicionados automaticamente.** Cada usuário precisa escolher os indexadores adequados e inserir credenciais quando o provedor exigir. Não existe uma lista universal que funcione para todas as regiões e contas.
+**Prowlarr:** adiciona automaticamente o Internet Archive como fonte pública de obras em domínio público e conecta os indexadores ao Radarr/Sonarr. O catálogo do Internet Archive não é focado em português e não substitui trackers brasileiros.
+
+Para conteúdo em português, o catálogo atual do Prowlarr lista trackers brasileiros privados como **Amigos Share Club, BJ-Share, BrasilTracker, CapybaraBR, Locadora e Samaritano**. Eles exigem conta ativa (e alguns podem exigir convite/API); por isso a stack não inventa credenciais nem tenta cadastrá-los sem autorização. Adicione no Prowlarr apenas os trackers nos quais você já tem conta. A lista oficial de suporte fica em [Prowlarr — Supported Indexers](https://wiki.servarr.com/prowlarr/supported-indexers).
+
+O Prowlarr distribui os indexadores configurados para Radarr e Sonarr. O idioma e a resolução são decididos pelos perfis do Radarr/Sonarr, não pelo indexador: um indexador pode retornar releases em vários idiomas.
 
 ## Credenciais administrativas
 
@@ -44,7 +48,10 @@ Ajuste apenas o que for necessário no .env:
 - STACK_ADMIN_USERNAME / STACK_ADMIN_PASSWORD: credenciais compartilhadas. A senha é gerada automaticamente se permanecer como `CHANGE_ME` em uma instalação nova.
 - SEERR_ADMIN_EMAIL: e-mail do administrador do Seerr (padrão local admin@localhost).
 - PUID / PGID: usuário e grupo que terão os arquivos de mídia.
-- DATA_ROOT: raiz dos downloads e da biblioteca. Use caminho absoluto para outro disco.
+- DATA_ROOT: diretório-base padrão. Use caminho absoluto para outro disco.
+- DOWNLOADS_PATH: pasta de downloads no host. Vazia = `DATA_ROOT/downloads`.
+- MOVIES_PATH: pasta final de filmes no host. Vazia = `DATA_ROOT/media/movies`.
+- TV_PATH: pasta final de séries no host. Vazia = `DATA_ROOT/media/tv`.
 - WEB_BIND_IP: 127.0.0.1 por padrão; para Tailscale, use o IP Tailscale da VPS.
 - VPN_ENABLED: mantenha false para iniciar sem VPN.
 
@@ -86,7 +93,7 @@ Não use WEB_BIND_IP=0.0.0.0 sem firewall e proxy HTTPS. Nunca exponha a WebUI d
 
 ## Downloads e biblioteca
 
-Todos os serviços que manipulam arquivos usam a mesma raiz /data. Mantenha downloads e biblioteca no mesmo filesystem para permitir hardlinks e importação sem cópia adicional.
+Os caminhos do host são configuráveis individualmente no .env. Dentro dos containers, os caminhos permanecem estáveis: downloads em `/data/downloads`, filmes em `/data/media/movies`, séries em `/data/media/tv`, e Jellyfin em `/media/movies` e `/media/tv`. Se um campo estiver vazio, usa o padrão baseado em DATA_ROOT. Mantenha as pastas no mesmo filesystem para permitir hardlinks e importação sem cópia adicional.
 
     data/
     ├── downloads/
@@ -108,7 +115,14 @@ Caminhos configurados:
 
 O Jellyfin monta a biblioteca em modo somente leitura. Radarr e Sonarr são responsáveis por organizar os arquivos.
 
-Para usar um disco separado, configure DATA_ROOT com o caminho absoluto montado no host, por exemplo /mnt/media. O deploy cria os diretórios necessários, mas não executa chown -R na biblioteca existente.
+Exemplo de configuração separando pastas por discos:
+    
+    DATA_ROOT=./data
+    DOWNLOADS_PATH=/mnt/torrents
+    MOVIES_PATH=/mnt/media/Filmes
+    TV_PATH=/mnt/media/Series
+
+O deploy cria os diretórios necessários e as subpastas `incomplete` e `complete` em DOWNLOADS_PATH. Não executa chown recursivo na biblioteca existente. Para evitar cópias completas na importação, deixe downloads e biblioteca no mesmo filesystem.
 
 ## VPN opcional
 
@@ -161,4 +175,4 @@ O GitHub Actions valida:
 - Renderização do Compose direto e com Gluetun.
 - Dependências de inicialização, autenticação, portas em loopback e volumes compartilhados.
 
-A CI não inicia os serviços, não autentica em contas externas e não adiciona indexadores.
+A CI valida a configuração e executa uma instalação isolada com containers reais, incluindo uma segunda execução do bootstrap para verificar idempotência. A integração do Internet Archive depende de a definição continuar disponível na versão instalada do Prowlarr.
