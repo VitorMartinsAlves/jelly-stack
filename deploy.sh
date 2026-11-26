@@ -1,5 +1,6 @@
-#!/usr/bin/env bash
+#/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
@@ -21,8 +22,9 @@ if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
   systemctl enable --now docker >/dev/null 2>&1
 fi
 docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
-[[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env e configure o ambiente."
+[[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env."
 
+bash "$ROOT/scripts/ensure-admin-password.sh" "$ROOT/.env" "$ROOT/config"
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env" >/dev/null
 
 # Impede que variáveis exportadas no shell sobreponham os valores do arquivo .env.

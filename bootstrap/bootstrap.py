@@ -507,6 +507,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
 def verify_deluge(password: str) -> None:
     jar = http.cookiejar.CookieJar()
     api = Api(f"http://{DELUGE_HOST}:8112", jar)
+    request_id = 1
 
     def login(candidate: str) -> bool:
         result = api.request(
@@ -517,7 +518,60 @@ def verify_deluge(password: str) -> None:
         )
         return isinstance(result, dict) and result.get("result") is True
 
+    def rpc(method: str, params: list[Any] | None = None) -> Any:
+        nonlocal request_id
+        request_id += 1
+        response = api.request(
+            "/json",
+            "POST",
+            {
+                "method": method,
+                "params": params or [],
+                "id": request_id,
+            },
+            {"X-Requested-With": "XMLHttpRequest"},
+        )
+        if not isinstance(response, dict) or response.get("error"):
+            raise ApiError(f"Deluge RPC method {method} failed")
+        return response.get("result")
+
+    def ensure_download_labels() -> None:
+        def label_plugin_enabled() -> bool | None:
+            plugins = rpc("core.get_enabled_plugins")
+            if not isinstance(plugins, list):
+                raise ApiError("Deluge did not return its enabled plugins")
+            return True if any(str(plugin).casefold() == "label" for plugin in plugins) else None
+
+        try:
+            label_plugin_enabled()
+        except ApiError:
+            raise
+
+        if label_plugin_enabled() is None:
+            rpc("core.enable_plugin", ["Label"])
+            wait_until(
+                "Deluge Label plugin",
+                label_plugin_enabled,
+                timeout=60,
+            )
+
+        labels = wait_until(
+            "Deluge Label plugin API",
+            lambda: rpc("label.get_labels"),
+            timeout=60,
+        )
+        if not isinstance(labels, list):
+            raise ApiError("Deluge did not return its labels")
+
+        existing = {str(label).casefold() for label in labels}
+        for label in ("radarr", "tv-sonarr"):
+            if label not in existing:
+                # Deluge's Label plugin rejects label.set_torrent for unknown labels.
+                rpc("label.add", [label])
+                existing.add(label)
+
     if login(password):
+        ensure_download_labels()
         return
 
     # Migrate only Deluge's documented first-run password. Any custom password
@@ -534,6 +588,7 @@ def verify_deluge(password: str) -> None:
             {"X-Requested-With": "XMLHttpRequest"},
         )
         if isinstance(changed, dict) and changed.get("result") is True and login(password):
+            ensure_download_labels()
             return
 
     raise ApiError(
@@ -559,11 +614,10 @@ def main() -> None:
 
     ensure_root_folder(radarr, "/data/media/movies")
     ensure_root_folder(sonarr, "/data/media/tv")
+    wait_until("Deluge WebUI and download labels", lambda: verify_deluge(PASSWORD) or True)
     ensure_download_client("radarr", radarr, PASSWORD)
     ensure_download_client("sonarr", sonarr, PASSWORD)
     ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)
-
-    wait_until("Deluge WebUI", lambda: verify_deluge(PASSWORD) or True)
     seerr, _ = seerr_login()
     configure_seerr(seerr, radarr_key, sonarr_key)
 

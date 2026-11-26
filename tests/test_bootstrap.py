@@ -370,5 +370,67 @@ class DownloadClientMigrationTests(unittest.TestCase):
         self.assertEqual(host, "gluetun")
 
 
+class DelugeLabelBootstrapTests(unittest.TestCase):
+    class FakeDelugeApi:
+        def __init__(self, enabled_plugins=None, labels=None):
+            self.enabled_plugins = list(enabled_plugins or [])
+            self.labels = list(labels or [])
+            self.calls = []
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            rpc_method = data["method"]
+            rpc_params = data.get("params", [])
+            if rpc_method == "auth.login":
+                return {"result": rpc_params[0] == "stack-password"}
+            if rpc_method == "core.get_enabled_plugins":
+                return {"result": self.enabled_plugins}
+            if rpc_method == "core.enable_plugin":
+                self.enabled_plugins.append(rpc_params[0])
+                return {"result": True}
+            if rpc_method == "label.get_labels":
+                return {"result": self.labels}
+            if rpc_method == "label.add":
+                self.labels.append(rpc_params[0])
+                return {"result": None}
+            return {"result": True}
+
+    def run_with_fake_api(self, fake):
+        original_api = MODULE.Api
+        try:
+            MODULE.Api = lambda *_args, **_kwargs: fake
+            MODULE.verify_deluge("stack-password")
+        finally:
+            MODULE.Api = original_api
+
+    def test_enables_label_plugin_and_creates_arr_categories(self):
+        fake = self.FakeDelugeApi()
+        self.run_with_fake_api(fake)
+
+        self.assertIn("Label", fake.enabled_plugins)
+        self.assertEqual(set(fake.labels), {"radarr", "tv-sonarr"})
+        added = [
+            call[2]["params"][0]
+            for call in fake.calls
+            if call[2]["method"] == "label.add"
+        ]
+        self.assertEqual(added, ["radarr", "tv-sonarr"])
+
+    def test_preserves_custom_labels_and_adds_only_missing_arr_category(self):
+        fake = self.FakeDelugeApi(
+            enabled_plugins=["Label"],
+            labels=["custom", "radarr"],
+        )
+        self.run_with_fake_api(fake)
+
+        self.assertEqual(set(fake.labels), {"custom", "radarr", "tv-sonarr"})
+        added = [
+            call[2]["params"][0]
+            for call in fake.calls
+            if call[2]["method"] == "label.add"
+        ]
+        self.assertEqual(added, ["tv-sonarr"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

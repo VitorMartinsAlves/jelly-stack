@@ -24,10 +24,10 @@ jobs:
 
       - name: Check Bash syntax
         run: |
-          bash -n deploy.sh update.sh scripts/compose.sh scripts/validate-env.sh tests/test-env-validation.sh
+          bash -n deploy.sh update.sh scripts/compose.sh scripts/validate-env.sh scripts/ensure-admin-password.sh tests/test-env-validation.sh tests/test-env-generation.sh
 
       - name: ShellCheck
-        run: shellcheck deploy.sh update.sh scripts/compose.sh scripts/validate-env.sh tests/test-env-validation.sh
+        run: shellcheck deploy.sh update.sh scripts/compose.sh scripts/validate-env.sh scripts/ensure-admin-password.sh tests/test-env-validation.sh tests/test-env-generation.sh
 
       - name: Validate Python bootstrap and run unit tests
         run: |
@@ -36,7 +36,9 @@ jobs:
           python3 tests/test_deluge_init.py
 
       - name: Test environment validation
-        run: bash tests/test-env-validation.sh
+        run: |
+          bash tests/test-env-validation.sh
+          bash tests/test-env-generation.sh
 
       - name: Render and validate direct Compose mode
         run: |

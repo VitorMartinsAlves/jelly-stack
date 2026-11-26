@@ -10,7 +10,7 @@ Ao executar o deploy.sh, o bootstrap aguarda as APIs ficarem disponíveis e faz 
 - **Radarr / Sonarr:** habilita autenticação por formulário, cria as pastas raiz e configura o Deluge como cliente de downloads.
 - **Prowlarr:** conecta automaticamente ao Radarr e ao Sonarr usando as chaves de API geradas por cada aplicação.
 - **Seerr:** conecta ao Jellyfin, Radarr e Sonarr. O login do Seerr usa a mesma conta administrativa do Jellyfin.
-- **Deluge:** configura a senha da WebUI e o diretório de downloads concluídos.
+- **Deluge:** configura a senha da WebUI, as pastas de download, habilita o plugin Label e cria as categorias necessárias para Radarr e Sonarr.
 
 O bootstrap é idempotente: pode ser executado novamente sem recriar usuários, apagar bibliotecas ou duplicar integrações já existentes. Configurações persistentes são preservadas.
 
@@ -18,11 +18,11 @@ O bootstrap é idempotente: pode ser executado novamente sem recriar usuários, 
 
 ## Credenciais administrativas
 
-O usuário administrativo inicial é `admin`. O arquivo `.env.example` usa o marcador `CHANGE_ME` para a senha. Substitua-o por uma senha exclusiva com pelo menos 10 caracteres antes de executar o deploy; o validador impede a instalação enquanto o marcador não for trocado.
+O usuário administrativo inicial é `admin`. Na primeira execução, se `STACK_ADMIN_PASSWORD=CHANGE_ME` e ainda não houver arquivos de configuração persistentes, o deploy gera uma senha aleatória forte, grava-a no `.env` e a apresenta no resumo final das credenciais. A senha permanece no arquivo para as próximas execuções. Também é possível definir sua própria senha com pelo menos 10 caracteres.
 
 O Deluge WebUI usa a conta interna `admin`; sua API de autenticação recebe somente a senha. O Seerr autentica usando a conta Jellyfin, portanto não cria uma senha independente. O e-mail do proprietário começa como `admin@localhost`; substitua `SEERR_ADMIN_EMAIL` por um endereço real caso use notificações por e-mail.
 
-Defina `STACK_ADMIN_USERNAME` e `STACK_ADMIN_PASSWORD` no `.env` antes do primeiro deploy. A senha deve ser exclusiva e ter pelo menos 10 caracteres.
+Em instalações existentes, não restaure o marcador `CHANGE_ME`: escolha uma senha que corresponda às credenciais já configuradas. O script não gera outra senha quando encontra arquivos persistentes, para evitar divergência com contas existentes.
 
 > Proteja o arquivo `.env`: o deploy aplica permissão `600` e ele não é versionado pelo Git.
 
@@ -41,7 +41,7 @@ Defina `STACK_ADMIN_USERNAME` e `STACK_ADMIN_PASSWORD` no `.env` antes do primei
 
 Ajuste apenas o que for necessário no .env:
 
-- STACK_ADMIN_USERNAME / STACK_ADMIN_PASSWORD: credenciais compartilhadas.
+- STACK_ADMIN_USERNAME / STACK_ADMIN_PASSWORD: credenciais compartilhadas. A senha é gerada automaticamente se permanecer como `CHANGE_ME` em uma instalação nova.
 - SEERR_ADMIN_EMAIL: e-mail do administrador do Seerr (padrão local admin@localhost).
 - PUID / PGID: usuário e grupo que terão os arquivos de mídia.
 - DATA_ROOT: raiz dos downloads e da biblioteca. Use caminho absoluto para outro disco.
