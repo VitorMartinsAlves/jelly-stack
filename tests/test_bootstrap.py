@@ -87,6 +87,64 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(values["apiKey"], "x")
 
 
+class RadarrLanguageProfileTests(unittest.TestCase):
+    class FakeRadarr:
+        def __init__(self):
+            self.created = []
+            self.profiles = [{
+                "id": 1,
+                "name": "Any",
+                "upgradeAllowed": True,
+                "cutoff": 3,
+                "language": {"id": -1, "name": "Any"},
+                "items": [
+                    {"id": 1, "quality": {"id": 1, "name": "HDTV-720p", "resolution": 720}, "allowed": True},
+                    {"id": 2, "quality": {"id": 2, "name": "WEBDL-1080p", "resolution": 1080}, "allowed": True},
+                    {"id": 3, "quality": {"id": 3, "name": "Bluray-2160p", "resolution": 2160}, "allowed": True},
+                ],
+                "formatItems": [],
+            }]
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            if path == "/qualityprofile" and method == "GET":
+                return self.profiles
+            if path == "/qualityprofile" and method == "POST":
+                created = {"id": len(self.profiles) + 1, **data}
+                self.profiles.append(created)
+                self.created.append(created)
+                return created
+            return {}
+
+    def test_creates_portuguese_1080p_and_4k_profiles_without_changing_default(self):
+        fake = self.FakeRadarr()
+        MODULE.ensure_radarr_language_profiles(fake)
+
+        self.assertEqual(
+            [profile["name"] for profile in fake.created],
+            ["Português (Brasil) - 1080p", "Português (Brasil) - 4K"],
+        )
+        hd, uhd = fake.created
+        self.assertEqual(hd["language"]["id"], 30)
+        self.assertEqual(uhd["language"]["id"], 30)
+        self.assertEqual(
+            [item["allowed"] for item in hd["items"]],
+            [True, True, False],
+        )
+        self.assertTrue(all(item["allowed"] for item in uhd["items"]))
+        self.assertEqual(fake.profiles[0]["name"], "Any")
+
+    def test_does_not_duplicate_existing_portuguese_profiles(self):
+        fake = self.FakeRadarr()
+        fake.profiles.append({
+            "id": 2,
+            "name": "Português (Brasil) - 1080p",
+            "items": [],
+        })
+        MODULE.ensure_radarr_language_profiles(fake)
+        names = [profile["name"] for profile in fake.created]
+        self.assertEqual(names, ["Português (Brasil) - 4K"])
+
+
 class LibraryProvisioningTests(unittest.TestCase):
     class FakeSeerr:
         def __init__(self, libraries):
