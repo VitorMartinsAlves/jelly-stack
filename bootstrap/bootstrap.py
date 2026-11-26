@@ -322,18 +322,31 @@ def ensure_jellyfin() -> tuple[str, str]:
         "Jellyfin",
         lambda: jellyfin.request("/System/Info/Public"),
     )
+
     if not public.get("StartupWizardCompleted", False):
-        try:
+        # Jellyfin initializes its first user on GET /Startup/User. Posting
+        # credentials before this request can fail with HTTP 400/404.
+        first_user = wait_until(
+            "Jellyfin first-user initialization",
+            lambda: jellyfin.request("/Startup/User"),
+        )
+        if not first_user.get("Name"):
             jellyfin.request(
                 "/Startup/User",
                 "POST",
                 {"Name": USERNAME, "Password": PASSWORD},
             )
-            jellyfin.request("/Startup/Complete", "POST", {})
-        except ApiError:
-            # Existing installations are preserved; authentication below decides
-            # whether their current administrator matches the requested account.
-            pass
+        jellyfin.request(
+            "/Startup/Configuration",
+            "POST",
+            {
+                "ServerName": "Jelly Stack",
+                "UICulture": "pt-BR",
+                "MetadataCountryCode": "BR",
+                "PreferredMetadataLanguage": "pt-BR",
+            },
+        )
+        jellyfin.request("/Startup/Complete", "POST", {})
 
     def login():
         return jellyfin.request(
