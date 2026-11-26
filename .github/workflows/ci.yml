@@ -50,6 +50,9 @@ jobs:
           PUID=1000
           PGID=1000
           DATA_ROOT=./data
+          DOWNLOADS_PATH=/mnt/jelly-downloads
+          MOVIES_PATH=/mnt/jelly-movies
+          TV_PATH=/mnt/jelly-tv
           WEB_BIND_IP=127.0.0.1
           VPN_ENABLED=false
           EOF
@@ -69,6 +72,9 @@ jobs:
           PUID=1000
           PGID=1000
           DATA_ROOT=./data
+          DOWNLOADS_PATH=/mnt/jelly-downloads
+          MOVIES_PATH=/mnt/jelly-movies
+          TV_PATH=/mnt/jelly-tv
           WEB_BIND_IP=127.0.0.1
           VPN_ENABLED=true
           VPN_SERVICE_PROVIDER=protonvpn
@@ -105,6 +111,9 @@ jobs:
           PUID=1000
           PGID=1000
           DATA_ROOT=./data
+          DOWNLOADS_PATH=/mnt/jelly-downloads
+          MOVIES_PATH=/mnt/jelly-movies
+          TV_PATH=/mnt/jelly-tv
           WEB_BIND_IP=127.0.0.1
           VPN_ENABLED=false
           EOF
