@@ -98,6 +98,22 @@ def main() -> None:
         find_mount(services["sonarr"], "/data/media/tv") is not None,
         "Sonarr must mount its configured series library path",
     )
+
+    expected_sources = {
+        ("deluge", "/data/downloads"): "/mnt/jelly-downloads",
+        ("radarr", "/data/downloads"): "/mnt/jelly-downloads",
+        ("sonarr", "/data/downloads"): "/mnt/jelly-downloads",
+        ("radarr", "/data/media/movies"): "/mnt/jelly-movies",
+        ("sonarr", "/data/media/tv"): "/mnt/jelly-tv",
+        ("jellyfin", "/media/movies"): "/mnt/jelly-movies",
+        ("jellyfin", "/media/tv"): "/mnt/jelly-tv",
+    }
+    for (service_name, target), expected_source in expected_sources.items():
+        mount = find_mount(services[service_name], target)
+        require(
+            mount.get("source") == expected_source,
+            f"{service_name} {target} must use {expected_source}",
+        )
     for target in ("/media/movies", "/media/tv"):
         jellyfin_media = find_mount(services["jellyfin"], target)
         require(jellyfin_media is not None, f"Jellyfin must mount {target}")
