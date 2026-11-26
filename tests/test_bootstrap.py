@@ -176,7 +176,7 @@ class RadarrLanguageProfileTests(unittest.TestCase):
         fake.profiles.append({
             "id": 2,
             "name": "Português (Brasil) - 1080p",
-            "items": [],
+            "items": copy.deepcopy(fake.profiles[0]["items"]),
         })
         MODULE.ensure_radarr_language_profiles(fake)
         names = [profile["name"] for profile in fake.created]
