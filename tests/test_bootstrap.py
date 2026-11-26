@@ -105,6 +105,18 @@ class JellyfinStartupTests(unittest.TestCase):
                 return []
             return None
 
+    def test_uses_modern_jellyfin_12_authorization_header(self):
+        headers = MODULE.jellyfin_auth_header("test-token")
+        self.assertIn("Authorization", headers)
+        self.assertNotIn("X-Emby-Authorization", headers)
+        value = headers["Authorization"]
+        self.assertTrue(value.startswith("MediaBrowser "))
+        self.assertIn('App="Jelly Stack Bootstrap"', value)
+        self.assertIn('DeviceName="Docker"', value)
+        self.assertIn('Client="Jelly Stack Bootstrap"', value)
+        self.assertIn('Device="Docker"', value)
+        self.assertIn('Token="test-token"', value)
+
     def test_initializes_first_user_before_setting_password_and_completing_wizard(self):
         fake = self.FakeJellyfin()
         original_api = MODULE.Api
