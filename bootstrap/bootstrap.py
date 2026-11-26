@@ -542,11 +542,6 @@ def verify_deluge(password: str) -> None:
                 raise ApiError("Deluge did not return its enabled plugins")
             return True if any(str(plugin).casefold() == "label" for plugin in plugins) else None
 
-        try:
-            label_plugin_enabled()
-        except ApiError:
-            raise
-
         if label_plugin_enabled() is None:
             rpc("core.enable_plugin", ["Label"])
             wait_until(
