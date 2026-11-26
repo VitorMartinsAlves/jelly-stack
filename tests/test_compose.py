@@ -82,6 +82,14 @@ def main() -> None:
         require(bool(environment.get(f"{prefix}__AUTH__PASSWORD")),
                 f"{service_name} admin password is missing")
 
+    # LinuxServer images use s6-overlay as PID 1. Docker's init wrapper
+    # (tini) must not be inserted in front of s6-overlay.
+    for service_name in ("deluge", "prowlarr", "radarr", "sonarr"):
+        require(
+            services[service_name].get("init") is not True,
+            f"{service_name} must let the LinuxServer s6 init run as PID 1",
+        )
+
     deluge = services["deluge"]
 
     for service_name in ("deluge", "radarr", "sonarr"):
