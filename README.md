@@ -18,7 +18,7 @@ O bootstrap é idempotente: pode ser executado novamente sem recriar usuários, 
 
 Para conteúdo em português, o catálogo atual do Prowlarr lista trackers brasileiros privados como **Amigos Share Club, BJ-Share, BrasilTracker, CapybaraBR, Locadora e Samaritano**. Eles exigem conta ativa (e alguns podem exigir convite/API); por isso a stack não inventa credenciais nem tenta cadastrá-los sem autorização. Adicione no Prowlarr apenas os trackers nos quais você já tem conta. A lista oficial de suporte fica em [Prowlarr — Supported Indexers](https://wiki.servarr.com/prowlarr/supported-indexers).
 
-O Prowlarr distribui os indexadores configurados para Radarr e Sonarr. O idioma e a resolução são decididos pelos perfis do Radarr/Sonarr, não pelo indexador: um indexador pode retornar releases em vários idiomas.
+O bootstrap cria no Radarr os perfis **Português (Brasil) - 1080p** e **Português (Brasil) - 4K**, sem alterar os perfis existentes. No Seerr, escolha o perfil de qualidade ao solicitar o filme; o perfil define a preferência de idioma e a resolução máxima. Para séries, escolha o perfil de qualidade disponível no Sonarr. O Seerr não tem um seletor nativo de idioma por solicitação, então o idioma de séries precisa ser ajustado no Sonarr conforme os idiomas disponíveis nos releases. Um indexador pode retornar releases em vários idiomas; o perfil decide qual deles é aceito/priorizado.
 
 ## Credenciais administrativas
 
