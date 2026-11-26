@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for bootstrap provisioning helpers; no running containers required."""
 
+import copy
 import importlib.util
 import os
 import unittest
