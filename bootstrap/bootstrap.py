@@ -258,6 +258,37 @@ def ensure_download_client(service: str, api: Api, password: str) -> None:
     arr_request(api, "/downloadclient", "POST", schema)
 
 
+def ensure_internet_archive_indexer(prowlarr: Api) -> None:
+    """Add the legal public-domain Internet Archive source when supported."""
+    existing = arr_request(prowlarr, "/indexer")
+    if any(
+        str(item.get("definitionName", "")).casefold() == "internetarchive"
+        or str(item.get("name", "")).casefold() == "internet archive (public domain)"
+        for item in existing
+    ):
+        return
+
+    schemas = arr_request(prowlarr, "/indexer/schema")
+    schema = next(
+        (
+            copy.deepcopy(item)
+            for item in schemas
+            if str(item.get("definitionName", "")).casefold() == "internetarchive"
+        ),
+        None,
+    )
+    if schema is None:
+        raise ApiError("Prowlarr does not expose the Internet Archive indexer schema")
+
+    schema.update({
+        "name": "Internet Archive (Public Domain)",
+        "enable": True,
+        "priority": 25,
+    })
+    arr_request(prowlarr, "/indexer/test", "POST", schema)
+    arr_request(prowlarr, "/indexer", "POST", schema)
+
+
 def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sonarr_key: str):
     existing = arr_request(prowlarr, "/applications")
     schemas = arr_request(prowlarr, "/applications/schema")
@@ -330,12 +361,16 @@ def ensure_jellyfin() -> tuple[str, str]:
             "Jellyfin first-user initialization",
             lambda: jellyfin.request("/Startup/User"),
         )
-        if not first_user.get("Name"):
+        try:
             jellyfin.request(
                 "/Startup/User",
                 "POST",
                 {"Name": USERNAME, "Password": PASSWORD},
             )
+        except ApiError:
+            # A previous interrupted setup may already have set a password.
+            # Preserve that account and let the normal login verify it.
+            pass
         jellyfin.request(
             "/Startup/Configuration",
             "POST",
@@ -626,6 +661,7 @@ def main() -> None:
     ensure_download_client("radarr", radarr, PASSWORD)
     ensure_download_client("sonarr", sonarr, PASSWORD)
     ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)
+    ensure_internet_archive_indexer(prowlarr)
     seerr, _ = seerr_login()
     configure_seerr(seerr, radarr_key, sonarr_key)
 
