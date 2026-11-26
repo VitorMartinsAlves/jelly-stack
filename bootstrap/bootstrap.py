@@ -120,6 +120,75 @@ def arr_request(api: Api, path: str, method: str = "GET", data: Any | None = Non
     return api.request(path, method, data, getattr(api, "headers", {}))
 
 
+def _filter_quality_items(items: list[dict], max_resolution: int) -> tuple[list[dict], list[tuple[int, int]]]:
+    filtered: list[dict] = []
+    allowed: list[tuple[int, int]] = []
+    for item in items:
+        cloned = copy.deepcopy(item)
+        quality = cloned.get("quality")
+        if isinstance(quality, dict):
+            resolution = int(quality.get("resolution") or 0)
+            enabled = 0 < resolution <= max_resolution
+            cloned["allowed"] = enabled
+            if enabled:
+                allowed.append((resolution, int(quality.get("id") or cloned.get("id") or 0)))
+        elif isinstance(cloned.get("items"), list):
+            children, child_allowed = _filter_quality_items(
+                cloned["items"], max_resolution
+            )
+            cloned["items"] = children
+            cloned["allowed"] = bool(child_allowed)
+            allowed.extend(child_allowed)
+        filtered.append(cloned)
+    return filtered, allowed
+
+
+def ensure_radarr_language_profiles(api: Api) -> None:
+    """Create non-destructive Portuguese-BR profiles for 1080p and 4K."""
+    profiles = arr_request(api, "/qualityprofile")
+    if not profiles:
+        raise ApiError("Radarr has no quality profiles to use as templates")
+
+    existing_names = {
+        str(profile.get("name", "")).casefold() for profile in profiles
+    }
+    template = next(
+        (profile for profile in profiles if "1080" in str(profile.get("name", ""))),
+        profiles[0],
+    )
+
+    for max_resolution, suffix in ((1080, "1080p"), (2160, "4K")):
+        name = f"Português (Brasil) - {suffix}"
+        if name.casefold() in existing_names:
+            continue
+
+        items, allowed = _filter_quality_items(
+            template.get("items") or [], max_resolution
+        )
+        if not allowed:
+            continue
+        profile = copy.deepcopy(template)
+        profile.pop("id", None)
+        profile["name"] = name
+        profile["language"] = {"id": 30, "name": "Portuguese (Brazil)"}
+        profile["items"] = items
+        profile["cutoff"] = max(allowed)[1]
+        arr_request(api, "/qualityprofile", "POST", profile)
+        existing_names.add(name.casefold())
+
+
+def preferred_profile(response: dict, name: str) -> dict:
+    profiles = response.get("profiles") or []
+    selected = next(
+        (profile for profile in profiles
+         if str(profile.get("name", "")).casefold() == name.casefold()),
+        None,
+    )
+    if selected:
+        return selected
+    return first_profile(response)
+
+
 def ensure_root_folder(api: Api, path: str) -> None:
     folders = arr_request(api, "/rootfolder")
     if any(item.get("path", "").rstrip("/") == path.rstrip("/") for item in folders):
@@ -496,7 +565,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
             "POST",
             {"hostname": "radarr", "port": 7878, "apiKey": radarr_key, "useSsl": False, "baseUrl": ""},
         )
-        profile = first_profile(test)
+        profile = preferred_profile(test, "Português (Brasil) - 1080p")
         active_directory = first_root_folder(test, "/data/media/movies")
         seerr.request(
             "/settings/radarr",
@@ -657,6 +726,7 @@ def main() -> None:
 
     ensure_root_folder(radarr, "/data/media/movies")
     ensure_root_folder(sonarr, "/data/media/tv")
+    ensure_radarr_language_profiles(radarr)
     wait_until("Deluge WebUI and download labels", lambda: verify_deluge(PASSWORD) or True)
     ensure_download_client("radarr", radarr, PASSWORD)
     ensure_download_client("sonarr", sonarr, PASSWORD)
