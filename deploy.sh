@@ -28,7 +28,7 @@ bash "$ROOT/scripts/ensure-admin-password.sh" "$ROOT/.env" "$ROOT/config"
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env" >/dev/null
 
 # Impede que variáveis exportadas no shell sobreponham os valores do arquivo .env.
-unset TZ PUID PGID DATA_ROOT WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
+unset TZ PUID PGID DATA_ROOT DOWNLOADS_PATH MOVIES_PATH TV_PATH WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
   WIREGUARD_PRIVATE_KEY WIREGUARD_ADDRESSES OPENVPN_USER OPENVPN_PASSWORD OPENVPN_PROTOCOL \
   STACK_ADMIN_USERNAME STACK_ADMIN_PASSWORD BOOTSTRAP_TIMEOUT \
   COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
@@ -41,17 +41,29 @@ read_env() {
 PUID="$(read_env PUID)"
 PGID="$(read_env PGID)"
 DATA_ROOT="$(read_env DATA_ROOT)"
+DOWNLOADS_PATH="$(read_env DOWNLOADS_PATH)"
+MOVIES_PATH="$(read_env MOVIES_PATH)"
+TV_PATH="$(read_env TV_PATH)"
 PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"
 DATA_ROOT="${DATA_ROOT:-./data}"
 
-if [[ "$DATA_ROOT" = /* ]]; then
-  DATA_PATH="$DATA_ROOT"
-else
-  DATA_PATH="$ROOT/$DATA_ROOT"
-fi
-DATA_PATH="$(realpath -m -- "$DATA_PATH")"
-[[ "$DATA_PATH" != "/" ]] || fail "DATA_ROOT não pode ser o diretório raiz do sistema."
+resolve_media_path() {
+  local configured="$1" fallback="$2" resolved
+  configured="${configured:-$fallback}"
+  if [[ "$configured" = /* ]]; then
+    resolved="$configured"
+  else
+    resolved="$ROOT/$configured"
+  fi
+  resolved="$(realpath -m -- "$resolved")"
+  [[ "$resolved" != "/" ]] || fail "Os caminhos de mídia não podem resolver para o diretório raiz."
+  printf '%s' "$resolved"
+}
+
+DOWNLOADS_PATH="$(resolve_media_path "$DOWNLOADS_PATH" "$DATA_ROOT/downloads")"
+MOVIES_PATH="$(resolve_media_path "$MOVIES_PATH" "$DATA_ROOT/media/movies")"
+TV_PATH="$(resolve_media_path "$TV_PATH" "$DATA_ROOT/media/tv")"
 
 # Faça a validação do Compose antes de criar diretórios ou alterar permissões.
 bash "$ROOT/scripts/compose.sh" config -q >/dev/null
@@ -69,12 +81,11 @@ chmod 700 "$ROOT/backups"
 # Cria e ajusta somente os diretórios usados pela stack. Não faz chown recursivo
 # na biblioteca: DATA_ROOT pode apontar para um disco com arquivos existentes.
 for dir in \
-  "$DATA_PATH/downloads" \
-  "$DATA_PATH/downloads/incomplete" \
-  "$DATA_PATH/downloads/complete" \
-  "$DATA_PATH/media" \
-  "$DATA_PATH/media/movies" \
-  "$DATA_PATH/media/tv"; do
+  "$DOWNLOADS_PATH" \
+  "$DOWNLOADS_PATH/incomplete" \
+  "$DOWNLOADS_PATH/complete" \
+  "$MOVIES_PATH" \
+  "$TV_PATH"; do
   install -d -o "$PUID" -g "$PGID" -m 2775 "$dir"
 done
 
