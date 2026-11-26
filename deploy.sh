@@ -79,7 +79,7 @@ mkdir -p \
 chmod 700 "$ROOT/backups"
 
 # Cria e ajusta somente os diretórios usados pela stack. Não faz chown recursivo
-# na biblioteca: DATA_ROOT pode apontar para um disco com arquivos existentes.
+# na biblioteca: os caminhos configuráveis podem apontar para discos com arquivos existentes.
 for dir in \
   "$DOWNLOADS_PATH" \
   "$DOWNLOADS_PATH/incomplete" \
