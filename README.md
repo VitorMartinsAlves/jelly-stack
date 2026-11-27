@@ -14,7 +14,7 @@ Ao executar o deploy.sh, o bootstrap aguarda as APIs ficarem disponíveis e faz 
 
 O bootstrap é idempotente: pode ser executado novamente sem recriar usuários, apagar bibliotecas ou duplicar integrações já existentes. Configurações persistentes são preservadas.
 
-**Prowlarr:** adiciona automaticamente o Internet Archive como fonte pública de obras em domínio público e conecta os indexadores ao Radarr/Sonarr. O catálogo do Internet Archive não é focado em português e não substitui trackers brasileiros.
+**Prowlarr:** conecta os indexadores ao Radarr/Sonarr e tenta adicionar o Internet Archive como fonte pública de obras em domínio público. Como essa fonte depende de um serviço externo, se o teste de conectividade falhar ela é ignorada com um aviso, sem impedir a instalação. O catálogo do Internet Archive não é focado em português e não substitui trackers brasileiros.
 
 Para conteúdo em português, o catálogo atual do Prowlarr lista trackers brasileiros privados como **Amigos Share Club, BJ-Share, BrasilTracker, CapybaraBR, Locadora e Samaritano**. Eles exigem conta ativa (e alguns podem exigir convite/API); por isso a stack não inventa credenciais nem tenta cadastrá-los sem autorização. Adicione no Prowlarr apenas os trackers nos quais você já tem conta. A lista oficial de suporte fica em [Prowlarr — Supported Indexers](https://wiki.servarr.com/prowlarr/supported-indexers).
 
