@@ -652,8 +652,16 @@ def verify_deluge(password: str) -> None:
             },
             {"X-Requested-With": "XMLHttpRequest"},
         )
-        if not isinstance(response, dict) or response.get("error"):
-            raise ApiError(f"Deluge RPC method {method} failed")
+        error = response.get("error") if isinstance(response, dict) else None
+        if error:
+            detail = (
+                str(error.get("message") or f"error code {error.get('code', 'unknown')}")
+                if isinstance(error, dict)
+                else "unknown RPC error"
+            )
+            raise ApiError(f"Deluge RPC method {method} failed: {detail[:200]}")
+        if not isinstance(response, dict):
+            raise ApiError(f"Deluge RPC method {method} returned an invalid response")
         return response.get("result")
 
     def ensure_daemon_connected() -> None:
