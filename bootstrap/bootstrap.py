@@ -354,7 +354,18 @@ def ensure_internet_archive_indexer(prowlarr: Api) -> None:
         "enable": True,
         "priority": 25,
     })
-    arr_request(prowlarr, "/indexer/test", "POST", schema)
+    # Indexer reachability depends on the remote service and the CI runner's
+    # network. A failed live test must not block the rest of the media stack.
+    try:
+        arr_request(prowlarr, "/indexer/test", "POST", schema)
+    except ApiError as error:
+        print(
+            "AVISO: Internet Archive não foi adicionado porque o teste do "
+            f"Prowlarr falhou: {error}",
+            file=sys.stderr,
+        )
+        return
+
     arr_request(prowlarr, "/indexer", "POST", schema)
 
 
