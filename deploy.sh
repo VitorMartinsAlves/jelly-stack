@@ -109,9 +109,41 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if ! bash "$ROOT/scripts/compose.sh" pull >/dev/null 2>"$compose_stderr"; then
+pull_images_with_retry() {
+  local attempt=1 max_attempts=4 delay=5
+
+  while (( attempt <= max_attempts )); do
+    : >"$compose_stderr"
+
+    # Pull one image at a time to avoid saturating or overwhelming the registry.
+    if bash "$ROOT/scripts/compose.sh" --parallel 1 pull >/dev/null 2>"$compose_stderr"; then
+      return 0
+    fi
+
+    # Retry only errors that are normally transient at the registry/network layer.
+    if ! grep -Eiq \
+      'timeout awaiting response headers|i/o timeout|tls handshake timeout|context deadline exceeded|request canceled|connection reset by peer|unexpected eof|temporary failure in name resolution|no such host|connection refused|429 too many requests|502 bad gateway|503 service unavailable|504 gateway timeout' \
+      "$compose_stderr"; then
+      return 1
+    fi
+
+    if (( attempt >= max_attempts )); then
+      return 1
+    fi
+
+    printf 'AVISO: registry temporariamente indisponível (tentativa %d/%d). Nova tentativa em %ds.\\n' \
+      "$attempt" "$max_attempts" "$delay" >&2
+    sleep "$delay"
+    attempt=$((attempt + 1))
+    delay=$((delay * 2))
+  done
+
+  return 1
+}
+
+if ! pull_images_with_retry; then
   cat "$compose_stderr" >&2
-  fail "Falha ao baixar as imagens Docker."
+  fail "Falha ao baixar as imagens Docker após as tentativas automáticas."
 fi
 
 : >"$compose_stderr"
