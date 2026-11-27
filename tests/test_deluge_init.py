@@ -83,9 +83,9 @@ class DelugeInitTests(unittest.TestCase):
             web_path = config / "web.conf"
             web_path.write_text(
                 json.dumps({"file": 1, "format": 1}, indent=2)
-                + "\\n"
+                + "\n"
                 + json.dumps(web_settings, indent=4)
-                + "\\n",
+                + "\n",
                 encoding="utf-8",
             )
             before = web_path.read_bytes()
