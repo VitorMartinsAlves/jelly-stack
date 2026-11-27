@@ -468,7 +468,13 @@ class InternetArchiveIndexerTests(unittest.TestCase):
         fake = self.FakeProwlarr(test_error=True)
         MODULE.ensure_internet_archive_indexer(fake)
 
-        self.assertIn(("/indexer/test", "POST", fake.schemas[0]), fake.calls)
+        test_calls = [
+            call for call in fake.calls
+            if call[0] == "/indexer/test" and call[1] == "POST"
+        ]
+        self.assertEqual(len(test_calls), 1)
+        self.assertEqual(test_calls[0][2]["name"], "Internet Archive (Public Domain)")
+        self.assertTrue(test_calls[0][2]["enable"])
         self.assertFalse(
             any(path == "/indexer" and method == "POST" for path, method, _ in fake.calls)
         )
