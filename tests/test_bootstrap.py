@@ -313,8 +313,8 @@ class SeerrIntegrationTests(unittest.TestCase):
             if path.startswith("/settings/radarr/") and method == "PUT":
                 instance_id = int(path.rsplit("/", 1)[1])
                 index = next(i for i, item in enumerate(self.radarr_instances) if item["id"] == instance_id)
-                self.radarr_instances[index] = copy.deepcopy(data)
-                return data
+                self.radarr_instances[index] = {"id": instance_id, **copy.deepcopy(data)}
+                return self.radarr_instances[index]
             if path == "/settings/sonarr":
                 if method == "GET":
                     return self.sonarr_instances
@@ -324,8 +324,8 @@ class SeerrIntegrationTests(unittest.TestCase):
             if path.startswith("/settings/sonarr/") and method == "PUT":
                 instance_id = int(path.rsplit("/", 1)[1])
                 index = next(i for i, item in enumerate(self.sonarr_instances) if item["id"] == instance_id)
-                self.sonarr_instances[index] = copy.deepcopy(data)
-                return data
+                self.sonarr_instances[index] = {"id": instance_id, **copy.deepcopy(data)}
+                return self.sonarr_instances[index]
             if path == "/settings/radarr/test":
                 return {
                     "profiles": [{"id": 1, "name": "Any"}],
@@ -447,6 +447,8 @@ class SeerrIntegrationTests(unittest.TestCase):
             call for call in fake.calls
             if call[0] == "/settings/sonarr/11" and call[1] == "PUT"
         )[2]
+        self.assertNotIn("id", radarr_update)
+        self.assertNotIn("id", sonarr_update)
         self.assertEqual(radarr_update["apiKey"], "radarr-key")
         self.assertEqual(sonarr_update["apiKey"], "sonarr-key")
         self.assertFalse(radarr_update["preventSearch"])

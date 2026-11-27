@@ -599,6 +599,13 @@ def configure_seerr_libraries(seerr: Api) -> None:
         )
 
 
+def seerr_update_payload(instance: dict[str, Any]) -> dict[str, Any]:
+    """Build a Seerr PUT body without the read-only ID supplied in the URL."""
+    payload = copy.deepcopy(instance)
+    payload.pop("id", None)
+    return payload
+
+
 def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
     configure_seerr_libraries(seerr)
     radarr_instances = seerr.request("/settings/radarr")
@@ -616,7 +623,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
             local_radarr.get("apiKey") != radarr_key
             or local_radarr.get("preventSearch") is not False
         ):
-            updated = copy.deepcopy(local_radarr)
+            updated = seerr_update_payload(local_radarr)
             updated["apiKey"] = radarr_key
             updated["preventSearch"] = False
             seerr.request(f"/settings/radarr/{instance_id}", "PUT", updated)
@@ -664,7 +671,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
             local_sonarr.get("apiKey") != sonarr_key
             or local_sonarr.get("preventSearch") is not False
         ):
-            updated = copy.deepcopy(local_sonarr)
+            updated = seerr_update_payload(local_sonarr)
             updated["apiKey"] = sonarr_key
             updated["preventSearch"] = False
             seerr.request(f"/settings/sonarr/{instance_id}", "PUT", updated)
