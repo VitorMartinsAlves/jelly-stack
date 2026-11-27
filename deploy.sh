@@ -117,7 +117,10 @@ fi
 : >"$compose_stderr"
 if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null 2>"$compose_stderr"; then
   cat "$compose_stderr" >&2
-  fail "Falha ao iniciar os serviços Docker."
+  printf '\n=== Diagnóstico do Deluge init ===\n' >&2
+  bash "$ROOT/scripts/compose.sh" ps --all >&2 || true
+  bash "$ROOT/scripts/compose.sh" logs --no-color --tail=100 deluge-init >&2 || true
+  fail "Falha ao iniciar os serviços Docker. O log do deluge-init foi exibido acima."
 fi
 
 if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps bootstrap \

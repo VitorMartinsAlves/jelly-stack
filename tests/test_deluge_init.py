@@ -107,6 +107,73 @@ class DelugeInitTests(unittest.TestCase):
             self.assertEqual(migrated["enabled_plugins"], ["Label", "OtherPlugin"])
             self.assertEqual(core_path.stat().st_mode & 0o777, 0o640)
 
+    def test_migrates_legacy_paths_with_newer_file_version_header(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp)
+            core_path = config / "core.conf"
+            legacy_settings = {
+                "download_location": "/data/downloads/complete",
+                "enabled_plugins": ["Label"],
+                "move_completed": False,
+                "move_completed_path": "/data/downloads/complete",
+            }
+            original_header = {"file": 2, "format": 1}
+            core_path.write_text(
+                json.dumps(original_header) + "\n" + json.dumps(legacy_settings) + "\n",
+                encoding="utf-8",
+            )
+
+            env = os.environ.copy()
+            env["STACK_ADMIN_PASSWORD"] = "unit-test-password"
+            env["PUID"] = str(os.getuid())
+            env["PGID"] = str(os.getgid())
+            env["DELUGE_CONFIG_DIR"] = str(config)
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+            content = core_path.read_text(encoding="utf-8")
+            header, offset = json.JSONDecoder().raw_decode(content)
+            migrated, _ = json.JSONDecoder().raw_decode(content[offset:].lstrip())
+            self.assertEqual(header, original_header)
+            self.assertEqual(migrated["download_location"], "/data/downloads/incomplete")
+            self.assertTrue(migrated["move_completed"])
+            self.assertEqual(
+                migrated["move_completed_path"], "/data/downloads/complete"
+            )
+
+    def test_preserves_config_with_unknown_serializer_format(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp)
+            core_path = config / "core.conf"
+            settings = {
+                "download_location": "/data/downloads/complete",
+                "enabled_plugins": ["Label"],
+                "move_completed": False,
+                "move_completed_path": "/data/downloads/complete",
+            }
+            core_path.write_text(
+                json.dumps({"file": 1, "format": 2}) + "\n"
+                + json.dumps(settings) + "\n",
+                encoding="utf-8",
+            )
+            before = core_path.read_bytes()
+
+            env = os.environ.copy()
+            env["STACK_ADMIN_PASSWORD"] = "unit-test-password"
+            env["PUID"] = str(os.getuid())
+            env["PGID"] = str(os.getgid())
+            env["DELUGE_CONFIG_DIR"] = str(config)
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("formato Deluge não reconhecido", result.stderr)
+            self.assertEqual(core_path.read_bytes(), before)
+
     def test_migrates_pretty_printed_deluge_core_format(self):
         with tempfile.TemporaryDirectory() as temp:
             config = Path(temp)

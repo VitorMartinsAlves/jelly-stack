@@ -37,14 +37,34 @@ def migrate_legacy_core_config(path: Path) -> bool:
         remainder = first_document[header_end:].lstrip()
         settings, settings_end = decoder.raw_decode(remainder)
 
-        if not isinstance(header, dict) or header.get("file") != 1 or header.get("format") != 1:
-            raise ValueError("invalid Deluge configuration header")
+        if (
+            not isinstance(header, dict)
+            or not isinstance(header.get("file"), int)
+            or isinstance(header.get("file"), bool)
+            or header["file"] < 1
+            or not isinstance(header.get("format"), int)
+            or isinstance(header.get("format"), bool)
+            or header["format"] < 1
+        ):
+            raise ValueError("invalid Deluge configuration version header")
         if not isinstance(settings, dict):
             raise ValueError("configuration body is not an object")
         if remainder[settings_end:].strip():
             raise ValueError("unexpected content after Deluge configuration body")
-    except (OSError, ValueError, json.JSONDecodeError):
-        raise SystemExit("Deluge core.conf existe, mas não pode ser validado.") from None
+        # The file version belongs to the Deluge component and may advance
+        # independently of the JSON serializer format. Keep newer file
+        # versions intact; only skip migration when the serializer is unknown.
+        if header["format"] != 1:
+            print(
+                "AVISO: core.conf usa um formato Deluge não reconhecido; "
+                "configuração preservada sem migração.",
+                file=__import__("sys").stderr,
+            )
+            return False
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        raise SystemExit(
+            f"Deluge core.conf existe, mas não pode ser validado: {error}"
+        ) from None
 
     legacy_defaults = {
         "download_location": "/data/downloads/complete",
@@ -125,8 +145,10 @@ def main() -> None:
             existing = json.loads(lines[1])
             if not existing.get("pwd_salt") or not existing.get("pwd_sha1"):
                 raise ValueError("missing password hash")
-        except (OSError, ValueError, json.JSONDecodeError):
-            raise SystemExit("Deluge web.conf existe, mas não pode ser validado.") from None
+        except (OSError, ValueError, json.JSONDecodeError) as error:
+            raise SystemExit(
+                f"Deluge web.conf existe, mas não pode ser validado: {error}"
+            ) from None
     print(
         f"Deluge defaults: web.conf={'created' if web_created else 'preserved'}, "
         f"core.conf={'created' if core_created else 'migrated' if core_migrated else 'preserved'}",
