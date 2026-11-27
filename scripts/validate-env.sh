@@ -96,6 +96,9 @@ pu_id="$(read_env PUID)"
 pg_id="$(read_env PGID)"
 bind_ip="$(read_env WEB_BIND_IP)"
 data_root="$(read_env DATA_ROOT)"
+downloads_path="$(read_env DOWNLOADS_PATH)"
+movies_path="$(read_env MOVIES_PATH)"
+tv_path="$(read_env TV_PATH)"
 
 stack_username="${stack_username:-admin}"
 [[ -n "$stack_username" && "$stack_username" != *[[:space:]]* ]] || fail "STACK_ADMIN_USERNAME deve ser um nome sem espaços."
@@ -131,5 +134,24 @@ else
 fi
 data_path="$(realpath -m -- "$data_path")"
 [[ "$data_path" != "/" ]] || fail "DATA_ROOT não pode resolver para o diretório raiz do sistema."
+
+validate_optional_path() {
+  local key="$1" configured="$2" fallback="$3" resolved
+  configured="${configured:-$fallback}"
+  case "$configured" in
+    \"*|\'*) fail "$key deve ser informado sem aspas no arquivo .env." ;;
+  esac
+  if [[ "$configured" = /* ]]; then
+    resolved="$configured"
+  else
+    resolved="$env_dir/$configured"
+  fi
+  resolved="$(realpath -m -- "$resolved")"
+  [[ "$resolved" != "/" ]] || fail "$key não pode resolver para o diretório raiz do sistema."
+}
+
+validate_optional_path DOWNLOADS_PATH "$downloads_path" "$data_root/downloads"
+validate_optional_path MOVIES_PATH "$movies_path" "$data_root/media/movies"
+validate_optional_path TV_PATH "$tv_path" "$data_root/media/tv"
 
 printf 'Configuração de ambiente válida. VPN_ENABLED=%s\n' "$vpn_enabled"

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for bootstrap provisioning helpers; no running containers required."""
 
+import copy
 import importlib.util
 import os
 import unittest
@@ -85,6 +86,114 @@ class SchemaTests(unittest.TestCase):
         values = {field["name"]: field["value"] for field in result["fields"]}
         self.assertEqual(values["baseUrl"], "http://radarr:7878")
         self.assertEqual(values["apiKey"], "x")
+
+
+class JellyfinStartupTests(unittest.TestCase):
+    class FakeJellyfin:
+        def __init__(self):
+            self.calls = []
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            if path == "/System/Info/Public":
+                return {"StartupWizardCompleted": False}
+            if path == "/Startup/User" and method == "GET":
+                return {"Name": "User"}
+            if path == "/Users/AuthenticateByName":
+                return {"AccessToken": "token", "User": {"Id": "user-id"}}
+            if path == "/Library/VirtualFolders":
+                return []
+            return None
+
+    def test_uses_modern_jellyfin_12_authorization_header(self):
+        headers = MODULE.jellyfin_auth_header("test-token")
+        self.assertIn("Authorization", headers)
+        self.assertNotIn("X-Emby-Authorization", headers)
+        value = headers["Authorization"]
+        self.assertTrue(value.startswith("MediaBrowser "))
+        self.assertIn('App="Jelly Stack Bootstrap"', value)
+        self.assertIn('DeviceName="Docker"', value)
+        self.assertIn('Client="Jelly Stack Bootstrap"', value)
+        self.assertIn('Device="Docker"', value)
+        self.assertIn('Token="test-token"', value)
+
+    def test_initializes_first_user_before_setting_password_and_completing_wizard(self):
+        fake = self.FakeJellyfin()
+        original_api = MODULE.Api
+        try:
+            MODULE.Api = lambda *_args, **_kwargs: fake
+            MODULE.ensure_jellyfin()
+        finally:
+            MODULE.Api = original_api
+
+        paths = [(path, method) for path, method, _ in fake.calls]
+        self.assertLess(paths.index(("/Startup/User", "GET")), paths.index(("/Startup/User", "POST")))
+        self.assertLess(paths.index(("/Startup/User", "POST")), paths.index(("/Startup/Complete", "POST")))
+        configuration = next(
+            data for path, method, data in fake.calls
+            if path == "/Startup/Configuration" and method == "POST"
+        )
+        self.assertEqual(configuration["UICulture"], "pt-BR")
+        self.assertEqual(configuration["MetadataCountryCode"], "BR")
+        self.assertEqual(configuration["PreferredMetadataLanguage"], "pt-BR")
+
+
+class RadarrLanguageProfileTests(unittest.TestCase):
+    class FakeRadarr:
+        def __init__(self):
+            self.created = []
+            self.profiles = [{
+                "id": 1,
+                "name": "Any",
+                "upgradeAllowed": True,
+                "cutoff": 3,
+                "language": {"id": -1, "name": "Any"},
+                "items": [
+                    {"id": 1, "quality": {"id": 1, "name": "HDTV-720p", "resolution": 720}, "allowed": True},
+                    {"id": 2, "quality": {"id": 2, "name": "WEBDL-1080p", "resolution": 1080}, "allowed": True},
+                    {"id": 3, "quality": {"id": 3, "name": "Bluray-2160p", "resolution": 2160}, "allowed": True},
+                ],
+                "formatItems": [],
+            }]
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            if path == "/qualityprofile" and method == "GET":
+                return self.profiles
+            if path == "/qualityprofile" and method == "POST":
+                created = {"id": len(self.profiles) + 1, **data}
+                self.profiles.append(created)
+                self.created.append(created)
+                return created
+            return {}
+
+    def test_creates_portuguese_1080p_and_4k_profiles_without_changing_default(self):
+        fake = self.FakeRadarr()
+        MODULE.ensure_radarr_language_profiles(fake)
+
+        self.assertEqual(
+            [profile["name"] for profile in fake.created],
+            ["Português (Brasil) - 1080p", "Português (Brasil) - 4K"],
+        )
+        hd, uhd = fake.created
+        self.assertEqual(hd["language"]["id"], 30)
+        self.assertEqual(uhd["language"]["id"], 30)
+        self.assertEqual(
+            [item["allowed"] for item in hd["items"]],
+            [True, True, False],
+        )
+        self.assertTrue(all(item["allowed"] for item in uhd["items"]))
+        self.assertEqual(fake.profiles[0]["name"], "Any")
+
+    def test_does_not_duplicate_existing_portuguese_profiles(self):
+        fake = self.FakeRadarr()
+        fake.profiles.append({
+            "id": 2,
+            "name": "Português (Brasil) - 1080p",
+            "items": copy.deepcopy(fake.profiles[0]["items"]),
+        })
+        MODULE.ensure_radarr_language_profiles(fake)
+        names = [profile["name"] for profile in fake.created]
+        self.assertEqual(names, ["Português (Brasil) - 4K"])
 
 
 class LibraryProvisioningTests(unittest.TestCase):
@@ -328,6 +437,63 @@ class ProwlarrIntegrationTests(unittest.TestCase):
         self.assertEqual(creates, [])
 
 
+class InternetArchiveIndexerTests(unittest.TestCase):
+    class FakeProwlarr:
+        def __init__(self, existing=None, test_error=False):
+            self.existing = list(existing or [])
+            self.test_error = test_error
+            self.calls = []
+            self.schemas = [{
+                "name": "Internet Archive",
+                "definitionName": "internetarchive",
+                "implementation": "Cardigann",
+                "enable": False,
+                "fields": [{"name": "definitionFile", "value": "internetarchive"}],
+            }]
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            if path == "/indexer":
+                if method == "GET":
+                    return self.existing
+                self.existing.append(data)
+                return data
+            if path == "/indexer/schema":
+                return self.schemas
+            if path == "/indexer/test" and self.test_error:
+                raise MODULE.ApiError("POST /indexer/test returned HTTP 400")
+            return {}
+
+    def test_skips_optional_indexer_when_live_test_fails(self):
+        fake = self.FakeProwlarr(test_error=True)
+        MODULE.ensure_internet_archive_indexer(fake)
+
+        test_calls = [
+            call for call in fake.calls
+            if call[0] == "/indexer/test" and call[1] == "POST"
+        ]
+        self.assertEqual(len(test_calls), 1)
+        self.assertEqual(test_calls[0][2]["name"], "Internet Archive (Public Domain)")
+        self.assertTrue(test_calls[0][2]["enable"])
+        self.assertFalse(
+            any(path == "/indexer" and method == "POST" for path, method, _ in fake.calls)
+        )
+        self.assertEqual(fake.existing, [])
+
+    def test_adds_legal_internet_archive_indexer_once(self):
+        fake = self.FakeProwlarr()
+        MODULE.ensure_internet_archive_indexer(fake)
+        MODULE.ensure_internet_archive_indexer(fake)
+
+        created = [
+            payload for path, method, payload in fake.calls
+            if path == "/indexer" and method == "POST"
+        ]
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0]["name"], "Internet Archive (Public Domain)")
+        self.assertTrue(created[0]["enable"])
+        self.assertIn(("/indexer/test", "POST", created[0]), fake.calls)
+
 class DownloadClientMigrationTests(unittest.TestCase):
     class FakeApi:
         headers = {"X-Api-Key": "test-key"}
@@ -372,9 +538,13 @@ class DownloadClientMigrationTests(unittest.TestCase):
 
 class DelugeLabelBootstrapTests(unittest.TestCase):
     class FakeDelugeApi:
-        def __init__(self, enabled_plugins=None, labels=None):
+        def __init__(self, enabled_plugins=None, labels=None, connected=False, hosts=None):
             self.enabled_plugins = list(enabled_plugins or [])
             self.labels = list(labels or [])
+            self.connected = connected
+            self.hosts = hosts if hosts is not None else [
+                ["local-host-id", "127.0.0.1", 58846, "localclient"]
+            ]
             self.calls = []
 
         def request(self, path, method="GET", data=None, headers=None, params=None):
@@ -383,6 +553,13 @@ class DelugeLabelBootstrapTests(unittest.TestCase):
             rpc_params = data.get("params", [])
             if rpc_method == "auth.login":
                 return {"result": rpc_params[0] == "stack-password"}
+            if rpc_method == "web.connected":
+                return {"result": self.connected}
+            if rpc_method == "web.get_hosts":
+                return {"result": self.hosts}
+            if rpc_method == "web.connect":
+                self.connected = rpc_params[0] == "local-host-id"
+                return {"result": ["core.get_enabled_plugins"] if self.connected else None}
             if rpc_method == "core.get_enabled_plugins":
                 return {"result": self.enabled_plugins}
             if rpc_method == "core.enable_plugin":
@@ -402,6 +579,38 @@ class DelugeLabelBootstrapTests(unittest.TestCase):
             MODULE.verify_deluge("stack-password")
         finally:
             MODULE.Api = original_api
+
+    def test_connects_webui_to_local_daemon_before_core_rpc(self):
+        fake = self.FakeDelugeApi()
+        self.run_with_fake_api(fake)
+
+        rpc_methods = [
+            call[2]["method"] for call in fake.calls if call[2] is not None
+        ]
+        self.assertIn("web.connected", rpc_methods)
+        self.assertIn("web.get_hosts", rpc_methods)
+        self.assertIn("web.connect", rpc_methods)
+        self.assertTrue(fake.connected)
+        self.assertLess(
+            rpc_methods.index("web.connect"),
+            rpc_methods.index("core.get_enabled_plugins"),
+        )
+
+    def test_does_not_reconnect_when_webui_is_already_connected(self):
+        fake = self.FakeDelugeApi(connected=True)
+        self.run_with_fake_api(fake)
+
+        rpc_methods = [
+            call[2]["method"] for call in fake.calls if call[2] is not None
+        ]
+        self.assertNotIn("web.get_hosts", rpc_methods)
+        self.assertNotIn("web.connect", rpc_methods)
+
+    def test_reports_missing_local_daemon_host(self):
+        fake = self.FakeDelugeApi(hosts=[])
+
+        with self.assertRaisesRegex(MODULE.ApiError, "no configured daemon hosts"):
+            self.run_with_fake_api(fake)
 
     def test_enables_label_plugin_and_creates_arr_categories(self):
         fake = self.FakeDelugeApi()

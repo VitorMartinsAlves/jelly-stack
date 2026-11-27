@@ -120,6 +120,75 @@ def arr_request(api: Api, path: str, method: str = "GET", data: Any | None = Non
     return api.request(path, method, data, getattr(api, "headers", {}))
 
 
+def _filter_quality_items(items: list[dict], max_resolution: int) -> tuple[list[dict], list[tuple[int, int]]]:
+    filtered: list[dict] = []
+    allowed: list[tuple[int, int]] = []
+    for item in items:
+        cloned = copy.deepcopy(item)
+        quality = cloned.get("quality")
+        if isinstance(quality, dict):
+            resolution = int(quality.get("resolution") or 0)
+            enabled = 0 < resolution <= max_resolution
+            cloned["allowed"] = enabled
+            if enabled:
+                allowed.append((resolution, int(quality.get("id") or cloned.get("id") or 0)))
+        elif isinstance(cloned.get("items"), list):
+            children, child_allowed = _filter_quality_items(
+                cloned["items"], max_resolution
+            )
+            cloned["items"] = children
+            cloned["allowed"] = bool(child_allowed)
+            allowed.extend(child_allowed)
+        filtered.append(cloned)
+    return filtered, allowed
+
+
+def ensure_radarr_language_profiles(api: Api) -> None:
+    """Create non-destructive Portuguese-BR profiles for 1080p and 4K."""
+    profiles = arr_request(api, "/qualityprofile")
+    if not profiles:
+        raise ApiError("Radarr has no quality profiles to use as templates")
+
+    existing_names = {
+        str(profile.get("name", "")).casefold() for profile in profiles
+    }
+    template = next(
+        (profile for profile in profiles if "1080" in str(profile.get("name", ""))),
+        profiles[0],
+    )
+
+    for max_resolution, suffix in ((1080, "1080p"), (2160, "4K")):
+        name = f"Português (Brasil) - {suffix}"
+        if name.casefold() in existing_names:
+            continue
+
+        items, allowed = _filter_quality_items(
+            template.get("items") or [], max_resolution
+        )
+        if not allowed:
+            continue
+        profile = copy.deepcopy(template)
+        profile.pop("id", None)
+        profile["name"] = name
+        profile["language"] = {"id": 30, "name": "Portuguese (Brazil)"}
+        profile["items"] = items
+        profile["cutoff"] = max(allowed)[1]
+        arr_request(api, "/qualityprofile", "POST", profile)
+        existing_names.add(name.casefold())
+
+
+def preferred_profile(response: dict, name: str) -> dict:
+    profiles = response.get("profiles") or []
+    selected = next(
+        (profile for profile in profiles
+         if str(profile.get("name", "")).casefold() == name.casefold()),
+        None,
+    )
+    if selected:
+        return selected
+    return first_profile(response)
+
+
 def ensure_root_folder(api: Api, path: str) -> None:
     folders = arr_request(api, "/rootfolder")
     if any(item.get("path", "").rstrip("/") == path.rstrip("/") for item in folders):
@@ -258,6 +327,48 @@ def ensure_download_client(service: str, api: Api, password: str) -> None:
     arr_request(api, "/downloadclient", "POST", schema)
 
 
+def ensure_internet_archive_indexer(prowlarr: Api) -> None:
+    """Add the legal public-domain Internet Archive source when supported."""
+    existing = arr_request(prowlarr, "/indexer")
+    if any(
+        str(item.get("definitionName", "")).casefold() == "internetarchive"
+        or str(item.get("name", "")).casefold() == "internet archive (public domain)"
+        for item in existing
+    ):
+        return
+
+    schemas = arr_request(prowlarr, "/indexer/schema")
+    schema = next(
+        (
+            copy.deepcopy(item)
+            for item in schemas
+            if str(item.get("definitionName", "")).casefold() == "internetarchive"
+        ),
+        None,
+    )
+    if schema is None:
+        raise ApiError("Prowlarr does not expose the Internet Archive indexer schema")
+
+    schema.update({
+        "name": "Internet Archive (Public Domain)",
+        "enable": True,
+        "priority": 25,
+    })
+    # Indexer reachability depends on the remote service and the CI runner's
+    # network. A failed live test must not block the rest of the media stack.
+    try:
+        arr_request(prowlarr, "/indexer/test", "POST", schema)
+    except ApiError as error:
+        print(
+            "AVISO: Internet Archive não foi adicionado porque o teste do "
+            f"Prowlarr falhou: {error}",
+            file=sys.stderr,
+        )
+        return
+
+    arr_request(prowlarr, "/indexer", "POST", schema)
+
+
 def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sonarr_key: str):
     existing = arr_request(prowlarr, "/applications")
     schemas = arr_request(prowlarr, "/applications/schema")
@@ -307,13 +418,17 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
 
 
 def jellyfin_auth_header(token: str = "") -> dict[str, str]:
+    # Jellyfin 12 disables legacy X-Emby-Authorization by default and
+    # requires App/DeviceName in the standard Authorization header.
+    # Keep Client/Device aliases too for compatibility with older servers.
     auth = (
-        'MediaBrowser Client="Jelly Stack Bootstrap", Device="Docker", '
-        'DeviceId="jelly-stack-bootstrap", Version="1.0.0"'
+        'MediaBrowser App="Jelly Stack Bootstrap", '
+        'DeviceName="Docker", DeviceId="jelly-stack-bootstrap", Version="1.0.0", '
+        'Client="Jelly Stack Bootstrap", Device="Docker"'
     )
     if token:
         auth += f', Token="{token}"'
-    return {"X-Emby-Authorization": auth}
+    return {"Authorization": auth}
 
 
 def ensure_jellyfin() -> tuple[str, str]:
@@ -322,18 +437,35 @@ def ensure_jellyfin() -> tuple[str, str]:
         "Jellyfin",
         lambda: jellyfin.request("/System/Info/Public"),
     )
+
     if not public.get("StartupWizardCompleted", False):
+        # Jellyfin initializes its first user on GET /Startup/User. Posting
+        # credentials before this request can fail with HTTP 400/404.
+        first_user = wait_until(
+            "Jellyfin first-user initialization",
+            lambda: jellyfin.request("/Startup/User"),
+        )
         try:
             jellyfin.request(
                 "/Startup/User",
                 "POST",
                 {"Name": USERNAME, "Password": PASSWORD},
             )
-            jellyfin.request("/Startup/Complete", "POST", {})
         except ApiError:
-            # Existing installations are preserved; authentication below decides
-            # whether their current administrator matches the requested account.
+            # A previous interrupted setup may already have set a password.
+            # Preserve that account and let the normal login verify it.
             pass
+        jellyfin.request(
+            "/Startup/Configuration",
+            "POST",
+            {
+                "ServerName": "Jelly Stack",
+                "UICulture": "pt-BR",
+                "MetadataCountryCode": "BR",
+                "PreferredMetadataLanguage": "pt-BR",
+            },
+        )
+        jellyfin.request("/Startup/Complete", "POST", {})
 
     def login():
         return jellyfin.request(
@@ -448,7 +580,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
             "POST",
             {"hostname": "radarr", "port": 7878, "apiKey": radarr_key, "useSsl": False, "baseUrl": ""},
         )
-        profile = first_profile(test)
+        profile = preferred_profile(test, "Português (Brasil) - 1080p")
         active_directory = first_root_folder(test, "/data/media/movies")
         seerr.request(
             "/settings/radarr",
@@ -531,11 +663,51 @@ def verify_deluge(password: str) -> None:
             },
             {"X-Requested-With": "XMLHttpRequest"},
         )
-        if not isinstance(response, dict) or response.get("error"):
-            raise ApiError(f"Deluge RPC method {method} failed")
+        error = response.get("error") if isinstance(response, dict) else None
+        if error:
+            detail = (
+                str(error.get("message") or f"error code {error.get('code', 'unknown')}")
+                if isinstance(error, dict)
+                else "unknown RPC error"
+            )
+            raise ApiError(f"Deluge RPC method {method} failed: {detail[:200]}")
+        if not isinstance(response, dict):
+            raise ApiError(f"Deluge RPC method {method} returned an invalid response")
         return response.get("result")
 
+    def ensure_daemon_connected() -> None:
+        if rpc("web.connected") is True:
+            return
+
+        hosts = rpc("web.get_hosts")
+        if not isinstance(hosts, list) or not hosts:
+            raise ApiError("Deluge WebUI has no configured daemon hosts")
+
+        local_host = next(
+            (
+                host for host in hosts
+                if isinstance(host, (list, tuple))
+                and len(host) >= 3
+                and str(host[1]).strip("[]").casefold()
+                in {"127.0.0.1", "localhost", "::1"}
+                and int(host[2]) == 58846
+            ),
+            None,
+        )
+        if local_host is None or not local_host[0]:
+            raise ApiError(
+                "Deluge WebUI has no local daemon host at 127.0.0.1:58846"
+            )
+
+        methods = rpc("web.connect", [str(local_host[0])])
+        if not isinstance(methods, list) or not methods:
+            raise ApiError("Deluge WebUI could not connect to its local daemon")
+        if rpc("web.connected") is not True:
+            raise ApiError("Deluge WebUI did not remain connected to its daemon")
+
     def ensure_download_labels() -> None:
+        ensure_daemon_connected()
+
         def label_plugin_enabled() -> bool | None:
             plugins = rpc("core.get_enabled_plugins")
             if not isinstance(plugins, list):
@@ -609,10 +781,12 @@ def main() -> None:
 
     ensure_root_folder(radarr, "/data/media/movies")
     ensure_root_folder(sonarr, "/data/media/tv")
+    ensure_radarr_language_profiles(radarr)
     wait_until("Deluge WebUI and download labels", lambda: verify_deluge(PASSWORD) or True)
     ensure_download_client("radarr", radarr, PASSWORD)
     ensure_download_client("sonarr", sonarr, PASSWORD)
     ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)
+    ensure_internet_archive_indexer(prowlarr)
     seerr, _ = seerr_login()
     configure_seerr(seerr, radarr_key, sonarr_key)
 

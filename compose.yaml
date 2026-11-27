@@ -43,8 +43,8 @@ services:
         source: ./config/deluge
         target: /config
       - type: bind
-        source: ${DATA_ROOT:-./data}
-        target: /data
+        source: ${DOWNLOADS_PATH:-${DATA_ROOT:-./data}/downloads}
+        target: /data/downloads
     ports:
       - target: 8112
         published: "8112"
@@ -55,7 +55,6 @@ services:
     depends_on:
       deluge-init:
         condition: service_completed_successfully
-    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -83,7 +82,6 @@ services:
         protocol: tcp
     networks:
       - media
-    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -106,8 +104,11 @@ services:
         source: ./config/radarr
         target: /config
       - type: bind
-        source: ${DATA_ROOT:-./data}
-        target: /data
+        source: ${DOWNLOADS_PATH:-${DATA_ROOT:-./data}/downloads}
+        target: /data/downloads
+      - type: bind
+        source: ${MOVIES_PATH:-${DATA_ROOT:-./data}/media/movies}
+        target: /data/media/movies
     ports:
       - target: 7878
         published: "7878"
@@ -115,7 +116,6 @@ services:
         protocol: tcp
     networks:
       - media
-    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -138,8 +138,11 @@ services:
         source: ./config/sonarr
         target: /config
       - type: bind
-        source: ${DATA_ROOT:-./data}
-        target: /data
+        source: ${DOWNLOADS_PATH:-${DATA_ROOT:-./data}/downloads}
+        target: /data/downloads
+      - type: bind
+        source: ${TV_PATH:-${DATA_ROOT:-./data}/media/tv}
+        target: /data/media/tv
     ports:
       - target: 8989
         published: "8989"
@@ -147,7 +150,6 @@ services:
         protocol: tcp
     networks:
       - media
-    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -167,8 +169,12 @@ services:
         source: ./config/jellyfin/cache
         target: /cache
       - type: bind
-        source: ${DATA_ROOT:-./data}/media
-        target: /media
+        source: ${MOVIES_PATH:-${DATA_ROOT:-./data}/media/movies}
+        target: /media/movies
+        read_only: true
+      - type: bind
+        source: ${TV_PATH:-${DATA_ROOT:-./data}/media/tv}
+        target: /media/tv
         read_only: true
     ports:
       - target: 8096

@@ -82,17 +82,50 @@ def main() -> None:
         require(bool(environment.get(f"{prefix}__AUTH__PASSWORD")),
                 f"{service_name} admin password is missing")
 
+    # LinuxServer images use s6-overlay as PID 1. Docker's init wrapper
+    # (tini) must not be inserted in front of s6-overlay.
+    for service_name in ("deluge", "prowlarr", "radarr", "sonarr"):
+        require(
+            services[service_name].get("init") is not True,
+            f"{service_name} must let the LinuxServer s6 init run as PID 1",
+        )
+
     deluge = services["deluge"]
 
     for service_name in ("deluge", "radarr", "sonarr"):
         require(
-            find_mount(services[service_name], "/data") is not None,
-            f"{service_name} must share the /data mount",
+            find_mount(services[service_name], "/data/downloads") is not None,
+            f"{service_name} must mount the shared downloads path",
         )
 
-    jellyfin_media = find_mount(services["jellyfin"], "/media")
-    require(jellyfin_media is not None, "Jellyfin must mount the media library")
-    require(jellyfin_media.get("read_only") is True, "Jellyfin media mount must be read-only")
+    require(
+        find_mount(services["radarr"], "/data/media/movies") is not None,
+        "Radarr must mount its configured movie library path",
+    )
+    require(
+        find_mount(services["sonarr"], "/data/media/tv") is not None,
+        "Sonarr must mount its configured series library path",
+    )
+
+    expected_sources = {
+        ("deluge", "/data/downloads"): "/mnt/jelly-downloads",
+        ("radarr", "/data/downloads"): "/mnt/jelly-downloads",
+        ("sonarr", "/data/downloads"): "/mnt/jelly-downloads",
+        ("radarr", "/data/media/movies"): "/mnt/jelly-movies",
+        ("sonarr", "/data/media/tv"): "/mnt/jelly-tv",
+        ("jellyfin", "/media/movies"): "/mnt/jelly-movies",
+        ("jellyfin", "/media/tv"): "/mnt/jelly-tv",
+    }
+    for (service_name, target), expected_source in expected_sources.items():
+        mount = find_mount(services[service_name], target)
+        require(
+            mount.get("source") == expected_source,
+            f"{service_name} {target} must use {expected_source}",
+        )
+    for target in ("/media/movies", "/media/tv"):
+        jellyfin_media = find_mount(services["jellyfin"], target)
+        require(jellyfin_media is not None, f"Jellyfin must mount {target}")
+        require(jellyfin_media.get("read_only") is True, f"Jellyfin {target} mount must be read-only")
 
     if mode == "direct":
         require("gluetun" not in services, "Gluetun must not start in direct mode")

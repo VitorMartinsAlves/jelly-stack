@@ -57,6 +57,25 @@ expect_fail() {
 write_direct_env "$TMP_DIR/direct.env"
 expect_pass "modo direto sem credenciais VPN" "$TMP_DIR/direct.env"
 
+cat >> "$TMP_DIR/direct.env" <<'EOF'
+DOWNLOADS_PATH=/mnt/torrents
+MOVIES_PATH=/mnt/media/Movies
+TV_PATH=/mnt/media/Series
+EOF
+expect_pass "caminhos absolutos independentes para downloads e biblioteca" "$TMP_DIR/direct.env"
+
+write_direct_env "$TMP_DIR/root-media-path.env"
+cat >> "$TMP_DIR/root-media-path.env" <<'EOF'
+MOVIES_PATH=/
+EOF
+expect_fail "caminho de filmes não pode apontar para /" "$TMP_DIR/root-media-path.env"
+
+write_direct_env "$TMP_DIR/root-download-path.env"
+cat >> "$TMP_DIR/root-download-path.env" <<'EOF'
+DOWNLOADS_PATH=/
+EOF
+expect_fail "caminho de downloads não pode apontar para /" "$TMP_DIR/root-download-path.env"
+
 write_wireguard_env "$TMP_DIR/valid.env"
 expect_pass "WireGuard válido quando ativado" "$TMP_DIR/valid.env"
 
