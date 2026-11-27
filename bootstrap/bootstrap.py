@@ -602,7 +602,25 @@ def configure_seerr_libraries(seerr: Api) -> None:
 def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
     configure_seerr_libraries(seerr)
     radarr_instances = seerr.request("/settings/radarr")
-    if not has_instance(radarr_instances, "radarr", 7878):
+    local_radarr = next(
+        (item for item in radarr_instances
+         if str(item.get("hostname", "")).casefold() == "radarr"
+         and int(item.get("port") or 0) == 7878),
+        None,
+    )
+    if local_radarr is not None:
+        instance_id = local_radarr.get("id")
+        if instance_id is None:
+            raise ApiError("Existing local Seerr Radarr instance has no ID")
+        if (
+            local_radarr.get("apiKey") != radarr_key
+            or local_radarr.get("preventSearch") is not False
+        ):
+            updated = copy.deepcopy(local_radarr)
+            updated["apiKey"] = radarr_key
+            updated["preventSearch"] = False
+            seerr.request(f"/settings/radarr/{instance_id}", "PUT", updated)
+    else:
         test = seerr.request(
             "/settings/radarr/test",
             "POST",
@@ -627,11 +645,30 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
                 "minimumAvailability": "released",
                 "isDefault": not any(item.get("isDefault", False) for item in radarr_instances),
                 "syncEnabled": True,
+                "preventSearch": False,
             },
         )
 
     sonarr_instances = seerr.request("/settings/sonarr")
-    if not has_instance(sonarr_instances, "sonarr", 8989):
+    local_sonarr = next(
+        (item for item in sonarr_instances
+         if str(item.get("hostname", "")).casefold() == "sonarr"
+         and int(item.get("port") or 0) == 8989),
+        None,
+    )
+    if local_sonarr is not None:
+        instance_id = local_sonarr.get("id")
+        if instance_id is None:
+            raise ApiError("Existing local Seerr Sonarr instance has no ID")
+        if (
+            local_sonarr.get("apiKey") != sonarr_key
+            or local_sonarr.get("preventSearch") is not False
+        ):
+            updated = copy.deepcopy(local_sonarr)
+            updated["apiKey"] = sonarr_key
+            updated["preventSearch"] = False
+            seerr.request(f"/settings/sonarr/{instance_id}", "PUT", updated)
+    else:
         test = seerr.request(
             "/settings/sonarr/test",
             "POST",
@@ -653,6 +690,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
             "enableSeasonFolders": True,
             "isDefault": not any(item.get("isDefault", False) for item in sonarr_instances),
             "syncEnabled": True,
+            "preventSearch": False,
         }
         languages = test.get("languageProfiles") or []
         if languages:

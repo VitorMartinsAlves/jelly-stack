@@ -307,11 +307,25 @@ class SeerrIntegrationTests(unittest.TestCase):
             if path == "/settings/radarr":
                 if method == "GET":
                     return self.radarr_instances
-                return {"id": 20, **(data or {})}
+                created = {"id": 20, **(data or {})}
+                self.radarr_instances.append(created)
+                return created
+            if path.startswith("/settings/radarr/") and method == "PUT":
+                instance_id = int(path.rsplit("/", 1)[1])
+                index = next(i for i, item in enumerate(self.radarr_instances) if item["id"] == instance_id)
+                self.radarr_instances[index] = copy.deepcopy(data)
+                return data
             if path == "/settings/sonarr":
                 if method == "GET":
                     return self.sonarr_instances
-                return {"id": 30, **(data or {})}
+                created = {"id": 30, **(data or {})}
+                self.sonarr_instances.append(created)
+                return created
+            if path.startswith("/settings/sonarr/") and method == "PUT":
+                instance_id = int(path.rsplit("/", 1)[1])
+                index = next(i for i, item in enumerate(self.sonarr_instances) if item["id"] == instance_id)
+                self.sonarr_instances[index] = copy.deepcopy(data)
+                return data
             if path == "/settings/radarr/test":
                 return {
                     "profiles": [{"id": 1, "name": "Any"}],
@@ -362,11 +376,13 @@ class SeerrIntegrationTests(unittest.TestCase):
 
         self.assertEqual(radarr_create["hostname"], "radarr")
         self.assertEqual(radarr_create["activeDirectory"], "/data/media/movies")
+        self.assertFalse(radarr_create["preventSearch"])
         self.assertEqual(radarr_create["name"], "Radarr (Jelly Stack)")
         self.assertFalse(radarr_create["isDefault"])
 
         self.assertEqual(sonarr_create["hostname"], "sonarr")
         self.assertEqual(sonarr_create["activeDirectory"], "/data/media/tv")
+        self.assertFalse(sonarr_create["preventSearch"])
         self.assertEqual(sonarr_create["name"], "Sonarr (Jelly Stack)")
         self.assertEqual(sonarr_create["activeLanguageProfileId"], 1)
         self.assertFalse(sonarr_create["isDefault"])
@@ -374,15 +390,69 @@ class SeerrIntegrationTests(unittest.TestCase):
     def test_does_not_duplicate_stack_apps_already_configured(self):
         fake = self.FakeSeerr(
             radarr_instances=[
-                {"hostname": "radarr", "port": 7878, "isDefault": True}
+                {
+                    "id": 10, "hostname": "radarr", "port": 7878,
+                    "apiKey": "radarr-key", "preventSearch": False,
+                    "isDefault": True,
+                }
             ],
             sonarr_instances=[
-                {"hostname": "sonarr", "port": 8989, "isDefault": True}
+                {
+                    "id": 11, "hostname": "sonarr", "port": 8989,
+                    "apiKey": "sonarr-key", "preventSearch": False,
+                    "isDefault": True,
+                }
             ],
         )
 
         MODULE.configure_seerr(fake, "radarr-key", "sonarr-key")
 
+        self.assertFalse(
+            any(path.endswith("/test") for path, _, _ in fake.calls)
+        )
+        self.assertFalse(
+            any(
+                method == "POST" and path in {"/settings/radarr", "/settings/sonarr"}
+                for path, method, _ in fake.calls
+            )
+        )
+
+    def test_repairs_existing_instances_to_use_current_api_keys_and_automatic_search(self):
+        fake = self.FakeSeerr(
+            radarr_instances=[
+                {
+                    "id": 10, "name": "Radarr", "hostname": "radarr", "port": 7878,
+                    "apiKey": "old-radarr-key", "preventSearch": True,
+                    "activeProfileId": 7, "activeDirectory": "/custom/movies",
+                    "isDefault": True,
+                }
+            ],
+            sonarr_instances=[
+                {
+                    "id": 11, "name": "Sonarr", "hostname": "sonarr", "port": 8989,
+                    "apiKey": "old-sonarr-key", "preventSearch": True,
+                    "activeProfileId": 8, "activeDirectory": "/custom/tv",
+                    "isDefault": True,
+                }
+            ],
+        )
+
+        MODULE.configure_seerr(fake, "radarr-key", "sonarr-key")
+
+        radarr_update = next(
+            call for call in fake.calls
+            if call[0] == "/settings/radarr/10" and call[1] == "PUT"
+        )[2]
+        sonarr_update = next(
+            call for call in fake.calls
+            if call[0] == "/settings/sonarr/11" and call[1] == "PUT"
+        )[2]
+        self.assertEqual(radarr_update["apiKey"], "radarr-key")
+        self.assertEqual(sonarr_update["apiKey"], "sonarr-key")
+        self.assertFalse(radarr_update["preventSearch"])
+        self.assertFalse(sonarr_update["preventSearch"])
+        self.assertEqual(radarr_update["activeDirectory"], "/custom/movies")
+        self.assertEqual(sonarr_update["activeDirectory"], "/custom/tv")
         self.assertFalse(
             any(path.endswith("/test") for path, _, _ in fake.calls)
         )
