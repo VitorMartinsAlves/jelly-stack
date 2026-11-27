@@ -439,8 +439,9 @@ class ProwlarrIntegrationTests(unittest.TestCase):
 
 class InternetArchiveIndexerTests(unittest.TestCase):
     class FakeProwlarr:
-        def __init__(self, existing=None):
+        def __init__(self, existing=None, test_error=False):
             self.existing = list(existing or [])
+            self.test_error = test_error
             self.calls = []
             self.schemas = [{
                 "name": "Internet Archive",
@@ -459,7 +460,19 @@ class InternetArchiveIndexerTests(unittest.TestCase):
                 return data
             if path == "/indexer/schema":
                 return self.schemas
+            if path == "/indexer/test" and self.test_error:
+                raise MODULE.ApiError("POST /indexer/test returned HTTP 400")
             return {}
+
+    def test_skips_optional_indexer_when_live_test_fails(self):
+        fake = self.FakeProwlarr(test_error=True)
+        MODULE.ensure_internet_archive_indexer(fake)
+
+        self.assertIn(("/indexer/test", "POST", fake.schemas[0]), fake.calls)
+        self.assertFalse(
+            any(path == "/indexer" and method == "POST" for path, method, _ in fake.calls)
+        )
+        self.assertEqual(fake.existing, [])
 
     def test_adds_legal_internet_archive_indexer_once(self):
         fake = self.FakeProwlarr()
