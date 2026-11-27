@@ -142,6 +142,10 @@ jobs:
           sudo bash ./scripts/compose.sh ps --all || true
           echo "=== Radarr logs ==="
           sudo bash ./scripts/compose.sh logs --no-color --tail=200 radarr || true
+          echo "=== Deluge logs ==="
+          sudo bash ./scripts/compose.sh logs --no-color --tail=200 deluge || true
+          echo "=== Deluge config file metadata ==="
+          sudo find config/deluge -maxdepth 2 -type f -printf '%P (%s bytes)\\n' 2>/dev/null || true
           echo "=== Radarr config file metadata ==="
           if [[ -d config/radarr ]]; then
             sudo find config/radarr -maxdepth 1 -type f -printf '%f (%s bytes)\\n' || true
