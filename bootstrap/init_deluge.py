@@ -30,12 +30,19 @@ def write_deluge_config(path: Path, values: dict) -> bool:
 def migrate_legacy_core_config(path: Path) -> bool:
     """Migrate only the exact paths written by the previous Jelly Stack default."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-        if len(lines) < 2:
-            raise ValueError("missing configuration body")
-        settings = json.loads("\n".join(lines[1:]))
+        content = path.read_text(encoding="utf-8")
+        decoder = json.JSONDecoder()
+        first_document = content.lstrip()
+        header, header_end = decoder.raw_decode(first_document)
+        remainder = first_document[header_end:].lstrip()
+        settings, settings_end = decoder.raw_decode(remainder)
+
+        if not isinstance(header, dict) or header.get("file") != 1 or header.get("format") != 1:
+            raise ValueError("invalid Deluge configuration header")
         if not isinstance(settings, dict):
             raise ValueError("configuration body is not an object")
+        if remainder[settings_end:].strip():
+            raise ValueError("unexpected content after Deluge configuration body")
     except (OSError, ValueError, json.JSONDecodeError):
         raise SystemExit("Deluge core.conf existe, mas não pode ser validado.") from None
 
@@ -57,7 +64,7 @@ def migrate_legacy_core_config(path: Path) -> bool:
 
     metadata = path.stat()
     temporary = path.with_suffix(path.suffix + ".tmp")
-    payload = lines[0] + "\n" + json.dumps(settings, sort_keys=True) + "\n"
+    payload = json.dumps(header, sort_keys=True) + "\n" + json.dumps(settings, sort_keys=True) + "\n"
     temporary.write_text(payload, encoding="utf-8")
     os.chmod(temporary, stat.S_IMODE(metadata.st_mode))
     os.chown(temporary, metadata.st_uid, metadata.st_gid)
