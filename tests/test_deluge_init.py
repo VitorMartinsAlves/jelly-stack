@@ -107,6 +107,45 @@ class DelugeInitTests(unittest.TestCase):
             self.assertEqual(migrated["enabled_plugins"], ["Label", "OtherPlugin"])
             self.assertEqual(core_path.stat().st_mode & 0o777, 0o640)
 
+    def test_migrates_pretty_printed_deluge_core_format(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp)
+            core_path = config / "core.conf"
+            legacy_settings = {
+                "download_location": "/data/downloads/complete",
+                "enabled_plugins": ["Label"],
+                "move_completed": False,
+                "move_completed_path": "/data/downloads/complete",
+                "max_active_downloading": 4,
+            }
+            core_path.write_text(
+                json.dumps({"file": 1, "format": 1}, indent=2)
+                + "\\n"
+                + json.dumps(legacy_settings, indent=4)
+                + "\\n",
+                encoding="utf-8",
+            )
+
+            env = os.environ.copy()
+            env["STACK_ADMIN_PASSWORD"] = "unit-test-password"
+            env["PUID"] = str(os.getuid())
+            env["PGID"] = str(os.getgid())
+            env["DELUGE_CONFIG_DIR"] = str(config)
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+            migrated_content = core_path.read_text(encoding="utf-8")
+            header, offset = json.JSONDecoder().raw_decode(migrated_content)
+            migrated, _ = json.JSONDecoder().raw_decode(migrated_content[offset:].lstrip())
+            self.assertEqual(header, {"file": 1, "format": 1})
+            self.assertEqual(migrated["download_location"], "/data/downloads/incomplete")
+            self.assertTrue(migrated["move_completed"])
+            self.assertEqual(migrated["move_completed_path"], "/data/downloads/complete")
+            self.assertEqual(migrated["max_active_downloading"], 4)
+
     def test_preserves_custom_core_download_paths(self):
         with tempfile.TemporaryDirectory() as temp:
             config = Path(temp)
@@ -118,8 +157,10 @@ class DelugeInitTests(unittest.TestCase):
                 "move_completed_path": "/mnt/media/complete",
             }
             core_path.write_text(
-                json.dumps({"file": 1, "format": 1}) + "\n"
-                + json.dumps(custom_settings) + "\n",
+                json.dumps({"file": 1, "format": 1}, indent=2)
+                + "\n"
+                + json.dumps(custom_settings, indent=4)
+                + "\n",
                 encoding="utf-8",
             )
             before = core_path.read_bytes()
