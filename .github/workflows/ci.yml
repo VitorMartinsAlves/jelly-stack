@@ -126,6 +126,56 @@ jobs:
           fi
           cat "$RUNNER_TEMP/deploy.log"
 
+      - name: Simulate stale Seerr service settings
+        run: |
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("config/seerr/settings.json")
+          settings = json.loads(path.read_text())
+          for service, port in (("radarr", 7878), ("sonarr", 8989)):
+              matches = [
+                  item for item in settings.get(service, [])
+                  if item.get("hostname") == service
+                  and int(item.get("port") or 0) == port
+              ]
+              if len(matches) != 1:
+                  raise SystemExit(
+                      f"Expected exactly one local {service} instance in Seerr settings"
+                  )
+              matches[0]["apiKey"] = "stale-ci-api-key"
+              matches[0]["preventSearch"] = True
+
+          path.write_text(json.dumps(settings, indent=2) + "\\n")
+          PY
+
+      - name: Verify bootstrap repairs existing Seerr instances
+        run: |
+          if ! sudo bash ./scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap             > "$RUNNER_TEMP/bootstrap-repair.log" 2>&1; then
+            cat "$RUNNER_TEMP/bootstrap-repair.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/bootstrap-repair.log"
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          settings = json.loads(Path("config/seerr/settings.json").read_text())
+          for service in ("radarr", "sonarr"):
+              instances = [
+                  item for item in settings.get(service, [])
+                  if item.get("hostname") == service
+              ]
+              if len(instances) != 1:
+                  raise SystemExit(f"Expected one local {service} instance after repair")
+              if instances[0].get("preventSearch") is not False:
+                  raise SystemExit(f"{service} automatic search was not re-enabled")
+              if instances[0].get("apiKey") == "stale-ci-api-key":
+                  raise SystemExit(f"{service} API key was not refreshed")
+          print("Seerr Radarr/Sonarr settings repaired successfully")
+          PY
+
       - name: Verify bootstrap is idempotent
         run: |
           if ! sudo bash ./scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap             > "$RUNNER_TEMP/bootstrap-second-run.log" 2>&1; then
