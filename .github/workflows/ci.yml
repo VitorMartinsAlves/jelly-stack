@@ -142,6 +142,8 @@ jobs:
           sudo bash ./scripts/compose.sh ps --all || true
           echo "=== Radarr logs ==="
           sudo bash ./scripts/compose.sh logs --no-color --tail=200 radarr || true
+          echo "=== Prowlarr logs ==="
+          sudo bash ./scripts/compose.sh logs --no-color --tail=200 prowlarr || true
           echo "=== Deluge logs ==="
           sudo bash ./scripts/compose.sh logs --no-color --tail=200 deluge || true
           echo "=== Deluge config file metadata ==="
