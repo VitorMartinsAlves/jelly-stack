@@ -510,7 +510,15 @@ class ProwlarrIntegrationTests(unittest.TestCase):
                     "id": len(fake.existing) + 1,
                     "name": implementation,
                     "implementation": implementation,
-                    "fields": [{"name": "baseUrl", "value": base_url}],
+                    "enable": True,
+                    "syncLevel": "fullSync",
+                    "fields": [
+                        {"name": "baseUrl", "value": base_url},
+                        {"name": "prowlarrUrl", "value": "http://prowlarr:9696"},
+                        {"name": "apiKey", "value": "radarr-key" if implementation == "Radarr" else "sonarr-key"},
+                        {"name": "authUsername", "value": MODULE.USERNAME},
+                        {"name": "authPassword", "value": MODULE.PASSWORD},
+                    ],
                 }
             )
 
@@ -519,7 +527,18 @@ class ProwlarrIntegrationTests(unittest.TestCase):
             call for call in fake.calls
             if call[0] == "/applications" and call[1] == "POST"
         ]
+        updates = [
+            call for call in fake.calls
+            if call[0].startswith("/applications/") and call[1] == "PUT"
+        ]
         self.assertEqual(creates, [])
+        self.assertEqual(len(updates), 2)
+        self.assertTrue(
+            all(call[2]["syncLevel"] == "fullSync" for call in updates)
+        )
+        self.assertEqual(
+            sum(1 for call in fake.calls if call[0] == "/applications/test"), 2
+        )
 
 
 class InternetArchiveIndexerTests(unittest.TestCase):
