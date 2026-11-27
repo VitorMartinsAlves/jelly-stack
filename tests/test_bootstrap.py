@@ -519,9 +519,13 @@ class DownloadClientMigrationTests(unittest.TestCase):
 
 class DelugeLabelBootstrapTests(unittest.TestCase):
     class FakeDelugeApi:
-        def __init__(self, enabled_plugins=None, labels=None):
+        def __init__(self, enabled_plugins=None, labels=None, connected=False, hosts=None):
             self.enabled_plugins = list(enabled_plugins or [])
             self.labels = list(labels or [])
+            self.connected = connected
+            self.hosts = hosts if hosts is not None else [
+                ["local-host-id", "127.0.0.1", 58846, "localclient"]
+            ]
             self.calls = []
 
         def request(self, path, method="GET", data=None, headers=None, params=None):
@@ -530,6 +534,13 @@ class DelugeLabelBootstrapTests(unittest.TestCase):
             rpc_params = data.get("params", [])
             if rpc_method == "auth.login":
                 return {"result": rpc_params[0] == "stack-password"}
+            if rpc_method == "web.connected":
+                return {"result": self.connected}
+            if rpc_method == "web.get_hosts":
+                return {"result": self.hosts}
+            if rpc_method == "web.connect":
+                self.connected = rpc_params[0] == "local-host-id"
+                return {"result": ["core.get_enabled_plugins"] if self.connected else None}
             if rpc_method == "core.get_enabled_plugins":
                 return {"result": self.enabled_plugins}
             if rpc_method == "core.enable_plugin":
@@ -549,6 +560,38 @@ class DelugeLabelBootstrapTests(unittest.TestCase):
             MODULE.verify_deluge("stack-password")
         finally:
             MODULE.Api = original_api
+
+    def test_connects_webui_to_local_daemon_before_core_rpc(self):
+        fake = self.FakeDelugeApi()
+        self.run_with_fake_api(fake)
+
+        rpc_methods = [
+            call[2]["method"] for call in fake.calls if call[2] is not None
+        ]
+        self.assertIn("web.connected", rpc_methods)
+        self.assertIn("web.get_hosts", rpc_methods)
+        self.assertIn("web.connect", rpc_methods)
+        self.assertTrue(fake.connected)
+        self.assertLess(
+            rpc_methods.index("web.connect"),
+            rpc_methods.index("core.get_enabled_plugins"),
+        )
+
+    def test_does_not_reconnect_when_webui_is_already_connected(self):
+        fake = self.FakeDelugeApi(connected=True)
+        self.run_with_fake_api(fake)
+
+        rpc_methods = [
+            call[2]["method"] for call in fake.calls if call[2] is not None
+        ]
+        self.assertNotIn("web.get_hosts", rpc_methods)
+        self.assertNotIn("web.connect", rpc_methods)
+
+    def test_reports_missing_local_daemon_host(self):
+        fake = self.FakeDelugeApi(hosts=[])
+
+        with self.assertRaisesRegex(MODULE.ApiError, "no configured daemon hosts"):
+            self.run_with_fake_api(fake)
 
     def test_enables_label_plugin_and_creates_arr_categories(self):
         fake = self.FakeDelugeApi()
