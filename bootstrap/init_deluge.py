@@ -27,8 +27,8 @@ def write_deluge_config(path: Path, values: dict) -> bool:
     return True
 
 
-def migrate_legacy_core_config(path: Path) -> bool:
-    """Migrate only the exact paths written by the previous Jelly Stack default."""
+def read_deluge_config(path: Path, label: str) -> tuple[dict, dict]:
+    """Read Deluge's two-document JSON format, including pretty-printed files."""
     try:
         content = path.read_text(encoding="utf-8")
         decoder = json.JSONDecoder()
@@ -51,20 +51,26 @@ def migrate_legacy_core_config(path: Path) -> bool:
             raise ValueError("configuration body is not an object")
         if remainder[settings_end:].strip():
             raise ValueError("unexpected content after Deluge configuration body")
-        # The file version belongs to the Deluge component and may advance
-        # independently of the JSON serializer format. Keep newer file
-        # versions intact; only skip migration when the serializer is unknown.
-        if header["format"] != 1:
-            print(
-                "AVISO: core.conf usa um formato Deluge não reconhecido; "
-                "configuração preservada sem migração.",
-                file=__import__("sys").stderr,
-            )
-            return False
     except (OSError, ValueError, json.JSONDecodeError) as error:
-        raise SystemExit(
-            f"Deluge core.conf existe, mas não pode ser validado: {error}"
-        ) from None
+        raise SystemExit(f"{label} existe, mas não pode ser validado: {error}") from None
+
+    return header, settings
+
+
+def migrate_legacy_core_config(path: Path) -> bool:
+    """Migrate only the exact paths written by the previous Jelly Stack default."""
+    header, settings = read_deluge_config(path, "Deluge core.conf")
+
+    # The file version belongs to the Deluge component and may advance
+    # independently of the JSON serializer format. Keep newer file
+    # versions intact; only skip migration when the serializer is unknown.
+    if header["format"] != 1:
+        print(
+            "AVISO: core.conf usa um formato Deluge não reconhecido; "
+            "configuração preservada sem migração.",
+            file=__import__("sys").stderr,
+        )
+        return False
 
     legacy_defaults = {
         "download_location": "/data/downloads/complete",
@@ -138,17 +144,11 @@ def main() -> None:
     # Existing configuration is never overwritten here. The bootstrap can migrate
     # only the documented untouched default password after the WebUI starts.
     if not web_created:
-        try:
-            lines = (config_dir / "web.conf").read_text(encoding="utf-8").splitlines()
-            if len(lines) < 2:
-                raise ValueError("missing configuration body")
-            existing = json.loads(lines[1])
-            if not existing.get("pwd_salt") or not existing.get("pwd_sha1"):
-                raise ValueError("missing password hash")
-        except (OSError, ValueError, json.JSONDecodeError) as error:
-            raise SystemExit(
-                f"Deluge web.conf existe, mas não pode ser validado: {error}"
-            ) from None
+        _, existing = read_deluge_config(config_dir / "web.conf", "Deluge web.conf")
+        if not isinstance(existing.get("pwd_salt"), str) or not existing["pwd_salt"]:
+            raise SystemExit("Deluge web.conf existe, mas não contém um pwd_salt válido.")
+        if not isinstance(existing.get("pwd_sha1"), str) or not existing["pwd_sha1"]:
+            raise SystemExit("Deluge web.conf existe, mas não contém um pwd_sha1 válido.")
     print(
         f"Deluge defaults: web.conf={'created' if web_created else 'preserved'}, "
         f"core.conf={'created' if core_created else 'migrated' if core_migrated else 'preserved'}",

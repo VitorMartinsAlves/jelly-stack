@@ -65,6 +65,46 @@ class DelugeInitTests(unittest.TestCase):
             self.assertEqual((config / "core.conf").read_bytes(), core_before)
 
 
+    def test_preserves_pretty_printed_web_config(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp)
+            salt = "a" * 40
+            password_hash = hashlib.sha1(
+                (salt + "existing-deluge-password").encode("utf-8")
+            ).hexdigest()
+            web_settings = {
+                "enabled": True,
+                "port": 8112,
+                "pwd_salt": salt,
+                "pwd_sha1": password_hash,
+                "sessions": {},
+                "theme": "gray",
+            }
+            web_path = config / "web.conf"
+            web_path.write_text(
+                json.dumps({"file": 1, "format": 1}, indent=2)
+                + "\\n"
+                + json.dumps(web_settings, indent=4)
+                + "\\n",
+                encoding="utf-8",
+            )
+            before = web_path.read_bytes()
+
+            env = os.environ.copy()
+            env["STACK_ADMIN_PASSWORD"] = "unit-test-password"
+            env["PUID"] = str(os.getuid())
+            env["PGID"] = str(os.getgid())
+            env["DELUGE_CONFIG_DIR"] = str(config)
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(web_path.read_bytes(), before)
+
+            # The other Deluge config is still initialized normally.
+            self.assertTrue((config / "core.conf").is_file())
+
     def test_migrates_only_legacy_stack_download_paths(self):
         with tempfile.TemporaryDirectory() as temp:
             config = Path(temp)
