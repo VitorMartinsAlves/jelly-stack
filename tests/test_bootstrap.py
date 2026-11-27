@@ -29,6 +29,54 @@ class ServarrApiConfigurationTests(unittest.TestCase):
                 self.assertEqual(api.headers, {"X-Api-Key": "test-api-key"})
 
 
+class AppCredentialProvisioningTests(unittest.TestCase):
+    class FakeApi:
+        def __init__(self):
+            self.calls = []
+            self.host = {
+                "id": 1,
+                "port": 7878,
+                "apiKey": "api-key",
+                "authenticationMethod": "Forms",
+                "authenticationRequired": "Enabled",
+                "username": "old-user",
+                "password": "old-hash-or-placeholder",
+                "passwordConfirmation": "",
+                "branch": "master",
+                "allowedHosts": "*",
+            }
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data, headers))
+            if path == "/config/host" and method == "GET":
+                return copy.deepcopy(self.host)
+            if path == "/config/host/1" and method == "PUT":
+                self.host = copy.deepcopy(data)
+                return data
+            return {}
+
+    def test_syncs_login_credentials_through_supported_host_config_api(self):
+        fake = self.FakeApi()
+        MODULE.ensure_app_credentials(fake)
+        path, method, payload, _headers = fake.calls[-1]
+        self.assertEqual((path, method), ("/config/host/1", "PUT"))
+        self.assertEqual(payload["username"], MODULE.USERNAME)
+        self.assertEqual(payload["password"], MODULE.PASSWORD)
+        self.assertEqual(payload["passwordConfirmation"], MODULE.PASSWORD)
+        self.assertEqual(payload["authenticationMethod"], "Forms")
+        self.assertEqual(payload["authenticationRequired"], "Enabled")
+        self.assertEqual(payload["apiKey"], "api-key")
+        self.assertEqual(payload["branch"], "master")
+
+    def test_rejects_invalid_host_config_response(self):
+        class InvalidApi:
+            def request(self, path, method="GET", data=None, headers=None, params=None):
+                return None
+
+        with self.assertRaises(MODULE.ApiError):
+            MODULE.ensure_app_credentials(InvalidApi())
+
+
 class SchemaTests(unittest.TestCase):
     def test_sets_known_fields_and_preserves_schema_metadata(self):
         schema = {
@@ -405,6 +453,8 @@ class ProwlarrIntegrationTests(unittest.TestCase):
         radarr = next(item for item in created if item["implementation"] == "Radarr")
         sonarr = next(item for item in created if item["implementation"] == "Sonarr")
         self.assertEqual(radarr["name"], "Radarr (Jelly Stack)")
+        self.assertEqual(radarr["syncLevel"], "fullSync")
+        self.assertEqual(sonarr["syncLevel"], "fullSync")
         self.assertEqual(
             MODULE.schema_field_value(radarr, "baseUrl"),
             "http://radarr:7878",
@@ -412,6 +462,41 @@ class ProwlarrIntegrationTests(unittest.TestCase):
         self.assertEqual(
             MODULE.schema_field_value(sonarr, "baseUrl"),
             "http://sonarr:8989",
+        )
+
+    def test_repairs_existing_stack_app_and_enables_full_indexer_sync(self):
+        fake = self.FakeProwlarr()
+        fake.existing = [
+            {
+                "id": 18,
+                "name": "Radarr",
+                "implementation": "Radarr",
+                "enable": False,
+                "syncLevel": "disabled",
+                "fields": [
+                    {"name": "baseUrl", "value": "http://radarr:7878"},
+                    {"name": "prowlarrUrl", "value": "http://old-prowlarr:9696"},
+                    {"name": "apiKey", "value": "stale-key"},
+                    {"name": "authUsername", "value": "old-user"},
+                    {"name": "authPassword", "value": "old-password"},
+                ],
+            }
+        ]
+        MODULE.ensure_prowlarr_apps(fake, "prowlarr-key", "radarr-key", "sonarr-key")
+        update = next(
+            call for call in fake.calls
+            if call[0] == "/applications/18" and call[1] == "PUT"
+        )
+        resource = update[2]
+        values = {field["name"]: field["value"] for field in resource["fields"]}
+        self.assertEqual(resource["syncLevel"], "fullSync")
+        self.assertTrue(resource["enable"])
+        self.assertEqual(values["apiKey"], "radarr-key")
+        self.assertEqual(values["authUsername"], MODULE.USERNAME)
+        self.assertEqual(values["authPassword"], MODULE.PASSWORD)
+        self.assertEqual(values["prowlarrUrl"], "http://prowlarr:9696")
+        self.assertTrue(
+            any(call[0] == "/applications/test" and call[1] == "POST" for call in fake.calls)
         )
 
     def test_does_not_duplicate_existing_stack_apps(self):
@@ -508,10 +593,15 @@ class DownloadClientMigrationTests(unittest.TestCase):
                     {
                         "id": 7,
                         "implementation": "Deluge",
+                        "enable": False,
                         "fields": [
                             {"name": "host", "value": "deluge"},
                             {"name": "port", "value": 8112},
-                            {"name": "password", "value": "secret"},
+                            {"name": "password", "value": "stale-password"},
+                            {"name": "useSsl", "value": False},
+                            {"name": "urlBase", "value": ""},
+                            {"name": "movieCategory", "value": "old-movies"},
+                            {"name": "tvCategory", "value": "old-tv"},
                         ],
                     }
                 ]
@@ -528,12 +618,13 @@ class DownloadClientMigrationTests(unittest.TestCase):
 
         update = next(call for call in fake.calls if call[0] == "/downloadclient/7")
         self.assertEqual(update[1], "PUT")
-        host = next(
-            field["value"]
-            for field in update[2]["fields"]
-            if field["name"] == "host"
-        )
-        self.assertEqual(host, "gluetun")
+        values = {field["name"]: field["value"] for field in update[2]["fields"]}
+        self.assertEqual(values["host"], "gluetun")
+        self.assertEqual(values["password"], "test-password")
+        self.assertEqual(values["movieCategory"], "radarr")
+        self.assertEqual(values["port"], 8112)
+        self.assertTrue(update[2]["enable"])
+        self.assertTrue(any(call[0] == "/downloadclient/test" for call in fake.calls))
 
 
 class DelugeLabelBootstrapTests(unittest.TestCase):

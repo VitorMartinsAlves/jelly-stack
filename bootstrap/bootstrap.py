@@ -120,6 +120,25 @@ def arr_request(api: Api, path: str, method: str = "GET", data: Any | None = Non
     return api.request(path, method, data, getattr(api, "headers", {}))
 
 
+def ensure_app_credentials(api: Api) -> None:
+    """Synchronize the UI account through the supported host-config API."""
+    resource = arr_request(api, "/config/host")
+    if not isinstance(resource, dict):
+        raise ApiError("Servarr host configuration endpoint returned an invalid response")
+
+    payload = copy.deepcopy(resource)
+    payload.update(
+        {
+            "username": USERNAME,
+            "password": PASSWORD,
+            "passwordConfirmation": PASSWORD,
+            "authenticationMethod": "Forms",
+            "authenticationRequired": "Enabled",
+        }
+    )
+    arr_request(api, "/config/host/1", "PUT", payload)
+
+
 def _filter_quality_items(items: list[dict], max_resolution: int) -> tuple[list[dict], list[tuple[int, int]]]:
     filtered: list[dict] = []
     allowed: list[tuple[int, int]] = []
@@ -286,45 +305,41 @@ def ensure_download_client(service: str, api: Api, password: str) -> None:
         ),
         None,
     )
-    if local_deluge is not None:
-        current_host = str(schema_field_value(local_deluge, "host") or "")
-        if current_host.casefold() != DELUGE_HOST.casefold():
-            client_id = local_deluge.get("id")
-            if not client_id:
-                raise ApiError("Existing local Deluge client has no ID and cannot be migrated")
-            updated = copy.deepcopy(local_deluge)
-            set_schema_fields(updated, {"host": DELUGE_HOST}, required={"host"})
-            arr_request(api, f"/downloadclient/{client_id}", "PUT", updated)
-        return
 
-    schema = schema_object(api, "/downloadclient/schema", "Deluge")
-    schema.update({
-        "name": unique_resource_name("Deluge", existing),
-        "enable": True,
-        "protocol": "torrent",
-        "priority": 1,
-    })
+    category = "movieCategory" if service == "radarr" else "tvCategory"
     deluge_values = {
         "host": DELUGE_HOST,
         "port": 8112,
         "password": password,
         "useSsl": False,
         "urlBase": "",
+        category: "radarr" if service == "radarr" else "tv-sonarr",
     }
-    if service == "radarr":
-        deluge_values["movieCategory"] = "radarr"
-    else:
-        deluge_values["tvCategory"] = "tv-sonarr"
-    schema = set_schema_fields(
-        schema,
-        deluge_values,
-        required={
-            "host", "port", "password",
-            "movieCategory" if service == "radarr" else "tvCategory",
-        },
+    required = {"host", "port", "password", category}
+
+    if local_deluge is not None:
+        client_id = local_deluge.get("id")
+        if not client_id:
+            raise ApiError("Existing local Deluge client has no ID and cannot be repaired")
+        resource = copy.deepcopy(local_deluge)
+        resource["enable"] = True
+        resource = set_schema_fields(resource, deluge_values, required=required)
+        arr_request(api, "/downloadclient/test", "POST", resource)
+        arr_request(api, f"/downloadclient/{client_id}", "PUT", resource)
+        return
+
+    resource = schema_object(api, "/downloadclient/schema", "Deluge")
+    resource.update(
+        {
+            "name": unique_resource_name("Deluge", existing),
+            "enable": True,
+            "protocol": "torrent",
+            "priority": 1,
+        }
     )
-    arr_request(api, "/downloadclient/test", "POST", schema)
-    arr_request(api, "/downloadclient", "POST", schema)
+    resource = set_schema_fields(resource, deluge_values, required=required)
+    arr_request(api, "/downloadclient/test", "POST", resource)
+    arr_request(api, "/downloadclient", "POST", resource)
 
 
 def ensure_internet_archive_indexer(prowlarr: Api) -> None:
@@ -377,21 +392,15 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
         ("Sonarr", "http://sonarr:8989", sonarr_key),
     )
     for implementation, base_url, key in desired:
-        already_connected = any(
-            str(item.get("implementation", "")).casefold() == implementation.casefold()
-            and str(schema_field_value(item, "baseUrl") or "").rstrip("/").casefold()
-            == base_url.rstrip("/").casefold()
-            for item in existing
-        )
-        if already_connected:
-            continue
-        schema = next(
-            (copy.deepcopy(item) for item in schemas
-             if str(item.get("implementation", "")).lower() == implementation.lower()),
+        local_app = next(
+            (
+                item for item in existing
+                if str(item.get("implementation", "")).casefold() == implementation.casefold()
+                and str(schema_field_value(item, "baseUrl") or "").rstrip("/").casefold()
+                == base_url.rstrip("/").casefold()
+            ),
             None,
         )
-        if schema is None:
-            raise ApiError(f"Prowlarr schema does not expose {implementation}")
         field_values = {
             "baseUrl": base_url,
             "prowlarrUrl": "http://prowlarr:9696",
@@ -399,19 +408,38 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
             "authUsername": USERNAME,
             "authPassword": PASSWORD,
         }
-        schema = set_schema_fields(
-            schema,
-            field_values,
-            required={
-                "baseUrl", "prowlarrUrl", "apiKey",
-                "authUsername", "authPassword",
-            },
+        required = {
+            "baseUrl", "prowlarrUrl", "apiKey",
+            "authUsername", "authPassword",
+        }
+
+        if local_app is not None:
+            app_id = local_app.get("id")
+            if not app_id:
+                raise ApiError(f"Existing local {implementation} application has no ID")
+            resource = copy.deepcopy(local_app)
+            resource = set_schema_fields(resource, field_values, required=required)
+            resource.update({"enable": True, "syncLevel": "fullSync"})
+            arr_request(prowlarr, "/applications/test", "POST", resource)
+            arr_request(prowlarr, f"/applications/{app_id}", "PUT", resource)
+            continue
+
+        schema = next(
+            (copy.deepcopy(item) for item in schemas
+             if str(item.get("implementation", "")).lower() == implementation.lower()),
+            None,
         )
-        schema.update({
-            "name": unique_resource_name(implementation, existing),
-            "implementation": implementation,
-            "enable": True,
-        })
+        if schema is None:
+            raise ApiError(f"Prowlarr schema does not expose {implementation}")
+        schema = set_schema_fields(schema, field_values, required=required)
+        schema.update(
+            {
+                "name": unique_resource_name(implementation, existing),
+                "implementation": implementation,
+                "enable": True,
+                "syncLevel": "fullSync",
+            }
+        )
         arr_request(prowlarr, "/applications/test", "POST", schema)
         created = arr_request(prowlarr, "/applications", "POST", schema)
         existing.append(created if isinstance(created, dict) else schema)
@@ -779,6 +807,12 @@ def main() -> None:
     wait_until("Sonarr API", lambda: arr_request(sonarr, "/system/status"))
     wait_until("Prowlarr API", lambda: arr_request(prowlarr, "/system/status"))
 
+    # The AUTH__USERNAME/PASSWORD environment keys are not supported by
+    # these apps. Their account is configured using the authenticated host API.
+    ensure_app_credentials(radarr)
+    ensure_app_credentials(sonarr)
+    ensure_app_credentials(prowlarr)
+
     ensure_root_folder(radarr, "/data/media/movies")
     ensure_root_folder(sonarr, "/data/media/tv")
     ensure_radarr_language_profiles(radarr)
@@ -787,6 +821,21 @@ def main() -> None:
     ensure_download_client("sonarr", sonarr, PASSWORD)
     ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)
     ensure_internet_archive_indexer(prowlarr)
+    active_indexers = [
+        item for item in arr_request(prowlarr, "/indexer")
+        if item.get("enable", False)
+    ]
+    torrent_indexers = [
+        item for item in active_indexers
+        if str(item.get("protocol", "")).casefold() == "torrent"
+    ]
+    if not torrent_indexers:
+        print(
+            "AVISO: nenhum indexador de torrents está ativo no Prowlarr. "
+            "Solicitações do Seerr podem chegar ao Radarr/Sonarr, mas não haverá "
+            "releases para enviar ao Deluge. Adicione indexadores compatíveis no Prowlarr.",
+            file=sys.stderr,
+        )
     seerr, _ = seerr_login()
     configure_seerr(seerr, radarr_key, sonarr_key)
 

@@ -69,8 +69,6 @@ services:
       TZ: ${TZ:-America/Sao_Paulo}
       PROWLARR__AUTH__METHOD: Forms
       PROWLARR__AUTH__REQUIRED: Enabled
-      PROWLARR__AUTH__USERNAME: ${STACK_ADMIN_USERNAME:-admin}
-      PROWLARR__AUTH__PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
     volumes:
       - type: bind
         source: ./config/prowlarr
@@ -97,8 +95,6 @@ services:
       UMASK: "002"
       RADARR__AUTH__METHOD: Forms
       RADARR__AUTH__REQUIRED: Enabled
-      RADARR__AUTH__USERNAME: ${STACK_ADMIN_USERNAME:-admin}
-      RADARR__AUTH__PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
     volumes:
       - type: bind
         source: ./config/radarr
@@ -131,8 +127,6 @@ services:
       UMASK: "002"
       SONARR__AUTH__METHOD: Forms
       SONARR__AUTH__REQUIRED: Enabled
-      SONARR__AUTH__USERNAME: ${STACK_ADMIN_USERNAME:-admin}
-      SONARR__AUTH__PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
     volumes:
       - type: bind
         source: ./config/sonarr

@@ -77,10 +77,10 @@ def main() -> None:
                 f"{service_name} must enable Forms authentication")
         require(environment.get(f"{prefix}__AUTH__REQUIRED") == "Enabled",
                 f"{service_name} must require authentication")
-        require(environment.get(f"{prefix}__AUTH__USERNAME") == "admin",
-                f"{service_name} must use the configured admin username")
-        require(bool(environment.get(f"{prefix}__AUTH__PASSWORD")),
-                f"{service_name} admin password is missing")
+        require(f"{prefix}__AUTH__USERNAME" not in environment,
+                f"{service_name} must not use unsupported AUTH__USERNAME environment setting")
+        require(f"{prefix}__AUTH__PASSWORD" not in environment,
+                f"{service_name} must provision accounts through the host-config API")
 
     # LinuxServer images use s6-overlay as PID 1. Docker's init wrapper
     # (tini) must not be inserted in front of s6-overlay.
