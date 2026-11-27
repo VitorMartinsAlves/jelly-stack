@@ -147,7 +147,7 @@ jobs:
               matches[0]["apiKey"] = "stale-ci-api-key"
               matches[0]["preventSearch"] = True
 
-          path.write_text(json.dumps(settings, indent=2) + "\\n")
+          path.write_text(json.dumps(settings, indent=2) + "\n")
           PY
 
       - name: Verify bootstrap repairs existing Seerr instances
