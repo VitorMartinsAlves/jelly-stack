@@ -656,7 +656,39 @@ def verify_deluge(password: str) -> None:
             raise ApiError(f"Deluge RPC method {method} failed")
         return response.get("result")
 
+    def ensure_daemon_connected() -> None:
+        if rpc("web.connected") is True:
+            return
+
+        hosts = rpc("web.get_hosts")
+        if not isinstance(hosts, list) or not hosts:
+            raise ApiError("Deluge WebUI has no configured daemon hosts")
+
+        local_host = next(
+            (
+                host for host in hosts
+                if isinstance(host, (list, tuple))
+                and len(host) >= 3
+                and str(host[1]).strip("[]").casefold()
+                in {"127.0.0.1", "localhost", "::1"}
+                and int(host[2]) == 58846
+            ),
+            None,
+        )
+        if local_host is None or not local_host[0]:
+            raise ApiError(
+                "Deluge WebUI has no local daemon host at 127.0.0.1:58846"
+            )
+
+        methods = rpc("web.connect", [str(local_host[0])])
+        if not isinstance(methods, list) or not methods:
+            raise ApiError("Deluge WebUI could not connect to its local daemon")
+        if rpc("web.connected") is not True:
+            raise ApiError("Deluge WebUI did not remain connected to its daemon")
+
     def ensure_download_labels() -> None:
+        ensure_daemon_connected()
+
         def label_plugin_enabled() -> bool | None:
             plugins = rpc("core.get_enabled_plugins")
             if not isinstance(plugins, list):
