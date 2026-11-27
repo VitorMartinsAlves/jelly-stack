@@ -120,9 +120,9 @@ class DelugeInitTests(unittest.TestCase):
             }
             core_path.write_text(
                 json.dumps({"file": 1, "format": 1}, indent=2)
-                + "\\n"
+                + "\n"
                 + json.dumps(legacy_settings, indent=4)
-                + "\\n",
+                + "\n",
                 encoding="utf-8",
             )
 
