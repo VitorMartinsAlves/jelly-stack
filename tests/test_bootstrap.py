@@ -276,7 +276,7 @@ class SonarrPortugueseProfileTests(unittest.TestCase):
             if path == "/customformat" and method == "GET":
                 return self.custom_formats
             if path == "/customformat" and method == "POST":
-                created = {"id": 10, **copy.deepcopy(data)}
+                created = {**copy.deepcopy(data), "id": 10}
                 self.custom_formats.append(created)
                 return created
             return {}
