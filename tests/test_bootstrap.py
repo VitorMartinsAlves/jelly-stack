@@ -311,7 +311,7 @@ class SonarrPortugueseProfileTests(unittest.TestCase):
                 "name": "Jelly Stack - Portuguese Audio",
                 "score": 100,
             }])
-            self.assertEqual(profile["minFormatScore"], 0)
+            self.assertEqual(profile["minFormatScore"], 100)
             self.assertEqual(profile["cutoffFormatScore"], 100)
         self.assertEqual(
             [item["allowed"] for item in hd["items"]],
