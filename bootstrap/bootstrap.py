@@ -298,7 +298,7 @@ def ensure_sonarr_language_profiles(api: Api) -> None:
             portuguese_item["score"] = 100
 
         profile["formatItems"] = format_items
-        profile["minFormatScore"] = 0
+        profile["minFormatScore"] = 100
         profile["cutoffFormatScore"] = 100
         profile["minUpgradeFormatScore"] = max(
             1, int(profile.get("minUpgradeFormatScore") or 0)
