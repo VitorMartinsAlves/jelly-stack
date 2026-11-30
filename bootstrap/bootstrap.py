@@ -214,6 +214,41 @@ def ensure_sonarr_language_profiles(api: Api) -> None:
     )
 
     if custom_format is None:
+        # Sonarr requires specification fields in the full schema format
+        # (a list of Field resources), not a simplified {"value": ...} object.
+        specification_schemas = arr_request(api, "/customformat/schema")
+        language_schema = next(
+            (
+                item for item in specification_schemas
+                if str(item.get("implementation", "")).casefold()
+                == "languagespecification"
+            ),
+            None,
+        )
+        if not isinstance(language_schema, dict):
+            raise ApiError("Sonarr does not expose the Language Custom Format schema")
+
+        specifications = []
+        for language_id, language_name in (
+            (18, "Portuguese"),
+            (33, "Portuguese (Brazil)"),
+        ):
+            specification = copy.deepcopy(language_schema)
+            specification["name"] = language_name
+            specification["negate"] = False
+            specification["required"] = False
+            fields = specification.get("fields")
+            if not isinstance(fields, list):
+                raise ApiError("Sonarr Language Custom Format schema has invalid fields")
+            value_field = next(
+                (field for field in fields if field.get("name") == "value"),
+                None,
+            )
+            if value_field is None:
+                raise ApiError("Sonarr Language Custom Format schema has no value field")
+            value_field["value"] = language_id
+            specifications.append(specification)
+
         custom_format = arr_request(
             api,
             "/customformat",
@@ -222,22 +257,7 @@ def ensure_sonarr_language_profiles(api: Api) -> None:
                 "id": 0,
                 "name": custom_format_name,
                 "includeCustomFormatWhenRenaming": False,
-                "specifications": [
-                    {
-                        "name": "Portuguese",
-                        "implementation": "LanguageSpecification",
-                        "negate": False,
-                        "required": False,
-                        "fields": {"value": 18},
-                    },
-                    {
-                        "name": "Portuguese (Brazil)",
-                        "implementation": "LanguageSpecification",
-                        "negate": False,
-                        "required": False,
-                        "fields": {"value": 33},
-                    },
-                ],
+                "specifications": specifications,
             },
         )
         if not isinstance(custom_format, dict) or not custom_format.get("id"):
