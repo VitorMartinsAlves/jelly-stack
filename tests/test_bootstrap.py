@@ -275,6 +275,16 @@ class SonarrPortugueseProfileTests(unittest.TestCase):
                 return created
             if path == "/customformat" and method == "GET":
                 return self.custom_formats
+            if path == "/customformat/schema" and method == "GET":
+                return [{
+                    "name": "Language",
+                    "implementation": "LanguageSpecification",
+                    "implementationName": "Language",
+                    "fields": [
+                        {"name": "value", "value": -1, "type": "select"},
+                        {"name": "exceptLanguage", "value": False, "type": "checkbox"},
+                    ],
+                }]
             if path == "/customformat" and method == "POST":
                 created = {**copy.deepcopy(data), "id": 10}
                 self.custom_formats.append(created)
@@ -300,9 +310,17 @@ class SonarrPortugueseProfileTests(unittest.TestCase):
         custom_format = fake.custom_formats[0]
         self.assertEqual(custom_format["name"], "Jelly Stack - Portuguese Audio")
         language_ids = {
-            item["fields"]["value"] for item in custom_format["specifications"]
+            next(field["value"] for field in item["fields"] if field["name"] == "value")
+            for item in custom_format["specifications"]
         }
         self.assertEqual(language_ids, {18, 33})
+        self.assertTrue(
+            all(
+                isinstance(item["fields"], list)
+                and item["implementation"] == "LanguageSpecification"
+                for item in custom_format["specifications"]
+            )
+        )
 
         hd, uhd = created_profiles
         for profile in created_profiles:
