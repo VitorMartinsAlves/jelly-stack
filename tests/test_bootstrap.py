@@ -244,6 +244,83 @@ class RadarrLanguageProfileTests(unittest.TestCase):
         self.assertEqual(names, ["Português (Brasil) - 4K"])
 
 
+class SonarrPortugueseProfileTests(unittest.TestCase):
+    class FakeSonarr:
+        def __init__(self):
+            self.profiles = [{
+                "id": 1,
+                "name": "Any",
+                "upgradeAllowed": True,
+                "cutoff": 3,
+                "items": [
+                    {"id": 1, "quality": {"id": 1, "name": "HDTV-720p", "resolution": 720}, "allowed": True},
+                    {"id": 2, "quality": {"id": 2, "name": "WEBDL-1080p", "resolution": 1080}, "allowed": True},
+                    {"id": 3, "quality": {"id": 3, "name": "Bluray-2160p", "resolution": 2160}, "allowed": True},
+                ],
+                "formatItems": [],
+                "minFormatScore": 0,
+                "cutoffFormatScore": 0,
+                "minUpgradeFormatScore": 1,
+            }]
+            self.custom_formats = []
+            self.calls = []
+
+        def request(self, path, method="GET", data=None, headers=None, params=None):
+            self.calls.append((path, method, data))
+            if path == "/qualityprofile" and method == "GET":
+                return self.profiles
+            if path == "/qualityprofile" and method == "POST":
+                created = {"id": len(self.profiles) + 1, **copy.deepcopy(data)}
+                self.profiles.append(created)
+                return created
+            if path == "/customformat" and method == "GET":
+                return self.custom_formats
+            if path == "/customformat" and method == "POST":
+                created = {"id": 10, **copy.deepcopy(data)}
+                self.custom_formats.append(created)
+                return created
+            return {}
+
+    def test_creates_portuguese_profiles_and_reuses_custom_format_idempotently(self):
+        fake = self.FakeSonarr()
+
+        MODULE.ensure_sonarr_language_profiles(fake)
+        MODULE.ensure_sonarr_language_profiles(fake)
+
+        created_profiles = [
+            item for item in fake.profiles
+            if item["name"].startswith("Português (Brasil) - ")
+        ]
+        self.assertEqual(
+            [item["name"] for item in created_profiles],
+            ["Português (Brasil) - 1080p", "Português (Brasil) - 4K"],
+        )
+        self.assertEqual(len(fake.custom_formats), 1)
+
+        custom_format = fake.custom_formats[0]
+        self.assertEqual(custom_format["name"], "Jelly Stack - Portuguese Audio")
+        language_ids = {
+            item["fields"]["value"] for item in custom_format["specifications"]
+        }
+        self.assertEqual(language_ids, {18, 33})
+
+        hd, uhd = created_profiles
+        for profile in created_profiles:
+            self.assertEqual(profile["formatItems"], [{
+                "format": 10,
+                "name": "Jelly Stack - Portuguese Audio",
+                "score": 100,
+            }])
+            self.assertEqual(profile["minFormatScore"], 0)
+            self.assertEqual(profile["cutoffFormatScore"], 100)
+        self.assertEqual(
+            [item["allowed"] for item in hd["items"]],
+            [True, True, False],
+        )
+        self.assertTrue(all(item["allowed"] for item in uhd["items"]))
+        self.assertEqual(fake.profiles[0]["name"], "Any")
+
+
 class LibraryProvisioningTests(unittest.TestCase):
     class FakeSeerr:
         def __init__(self, libraries):
