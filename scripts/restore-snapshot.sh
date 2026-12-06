@@ -42,5 +42,5 @@ mkdir -p config/jellyfin/cache
 # Jellyfin is non-root; cache was intentionally excluded from backup.
 chown --reference=config/jellyfin config/jellyfin/cache
 chmod 600 .env
-docker compose --project-name jelly-stack --project-directory "$ROOT" --env-file "$ROOT/.env" -f "$SNAPSHOT/compose.json" up -d --pull never --remove-orphans
+docker compose --project-name jelly-stack --project-directory "$ROOT" --env-file "$ROOT/.env" -f "$SNAPSHOT/compose.json" up -d --pull never --remove-orphans --wait --wait-timeout 300
 printf 'Snapshot restaurado. Configuração substituída preservada em %s\n' "$quarantine"
