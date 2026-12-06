@@ -100,7 +100,7 @@ case "$vpn_enabled" in
     ;;
 esac
 
-for key in BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED; do
+for key in BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED DELUGE_AUTO_CONFIGURE; do
   value="$(read_env "$key")"
   case "${value:-false}" in
     true|false) ;;

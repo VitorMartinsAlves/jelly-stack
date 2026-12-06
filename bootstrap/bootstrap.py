@@ -36,6 +36,7 @@ TIMEOUT = max(60, int(os.environ.get("BOOTSTRAP_TIMEOUT", "600")))
 BOOTSTRAP_DEADLINE = time.monotonic() + TIMEOUT
 VPN_ENABLED = os.environ.get("VPN_ENABLED", "false").lower() == "true"
 DELUGE_HOST = "gluetun" if VPN_ENABLED else "deluge"
+DELUGE_AUTO_CONFIGURE = os.environ.get("DELUGE_AUTO_CONFIGURE", "true") == "true"
 CONFIG = Path(os.environ.get("CONFIG_ROOT", "/config"))
 SERVICES = {
     "radarr": ("http://radarr:7878", "radarr", 7878, "/api/v3"),
@@ -651,8 +652,9 @@ def main() -> None:
         ensure_radarr_language_profiles(radarr)
         ensure_sonarr_language_profiles(sonarr)
     wait_until("Deluge WebUI and download labels", lambda: verify_deluge(DELUGE_PASSWORD) or True)
-    ensure_download_client("radarr", radarr, DELUGE_PASSWORD)
-    ensure_download_client("sonarr", sonarr, DELUGE_PASSWORD)
+    if DELUGE_AUTO_CONFIGURE:
+        ensure_download_client("radarr", radarr, DELUGE_PASSWORD)
+        ensure_download_client("sonarr", sonarr, DELUGE_PASSWORD)
     ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)
     ensure_internet_archive_indexer(prowlarr)
     active_indexers = [

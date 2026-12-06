@@ -38,6 +38,7 @@ jobs:
           python3 -m py_compile bootstrap/*.py tests/test_bootstrap.py tests/test_deluge_init.py
           python3 tests/test_bootstrap.py
           python3 tests/test_deluge_init.py
+          python3 tests/test_health_monitor.py
 
       - name: Test environment validation
         run: |

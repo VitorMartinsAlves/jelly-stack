@@ -242,6 +242,7 @@ Apply changes with `sudo bash ./deploy.sh`. To disable the VPN, set `VPN_ENABLED
 | --- | --- |
 | `sudo bash scripts/compose.sh ps` | Check container status |
 | `sudo bash scripts/doctor.sh` | Inspect health, restart counts and disk usage |
+| `sudo python3 scripts/check-health.py` | Check service health; optional ntfy notifications with `--notify` |
 | `sudo bash scripts/compose.sh logs --tail=100 radarr` | Inspect service logs |
 | `sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap` | Reconcile application integrations |
 | `sudo bash update.sh` | Update images with a configuration snapshot |
