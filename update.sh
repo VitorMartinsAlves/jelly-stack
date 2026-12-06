@@ -51,7 +51,7 @@ tar -tzf "$SNAPSHOT/config.tar.gz" >/dev/null
 (cd "$SNAPSHOT" && sha256sum config.tar.gz compose.json > SHA256SUMS)
 phase=update
 # Avoid restarting old containers between the snapshot and recreation.
-bash scripts/compose.sh up -d --remove-orphans --pull never
+bash scripts/compose.sh up -d --remove-orphans --pull never --wait --wait-timeout 300
 bash scripts/compose.sh --profile bootstrap run --rm --no-deps --pull never bootstrap >/dev/null
 bash scripts/compose.sh ps
 trap - EXIT

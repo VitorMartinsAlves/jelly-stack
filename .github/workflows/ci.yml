@@ -229,6 +229,33 @@ jobs:
           sudo bash restore.sh "$snapshot"
           sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
 
+      - name: Verify automatic rollback after an injected bootstrap failure
+        run: |
+          # CI-only fault injection; never add a production failure switch.
+          sudo cp bootstrap/bootstrap.py "$RUNNER_TEMP/bootstrap-original.py"
+          trap 'sudo cp "$RUNNER_TEMP/bootstrap-original.py" bootstrap/bootstrap.py' EXIT
+          sudo tee bootstrap/bootstrap.py >/dev/null <<'PY'
+          raise SystemExit(41)
+          PY
+          if sudo bash update.sh > "$RUNNER_TEMP/rollback.log" 2>&1; then
+            echo "Expected update to fail"
+            exit 1
+          fi
+          grep -q 'Snapshot restaurado' "$RUNNER_TEMP/rollback.log"
+          sudo cp "$RUNNER_TEMP/bootstrap-original.py" bootstrap/bootstrap.py
+          trap - EXIT
+          sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
+          for service in deluge prowlarr radarr sonarr jellyfin seerr; do
+            test "$(docker inspect -f '{{.State.Health.Status}}' "jelly-$service")" = healthy
+            docker inspect -f '{{.Config.Image}}' "jelly-$service" | grep -q '^jelly-stack-rollback/'
+          done
+
+      - name: Record tested image digests
+        run: |
+          for image in $(sudo bash scripts/compose.sh --profile bootstrap config --images | sort -u); do
+            docker image inspect --format '{{join .RepoDigests "\n"}}' "$image"
+          done | sort -u
+
       - name: Diagnose failed container startup
         if: failure()
         run: |

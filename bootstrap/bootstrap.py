@@ -25,6 +25,13 @@ SONARR_PASSWORD = os.environ.get("SONARR_ADMIN_PASSWORD") or PASSWORD
 PROWLARR_PASSWORD = os.environ.get("PROWLARR_ADMIN_PASSWORD") or PASSWORD
 DELUGE_PASSWORD = os.environ.get("DELUGE_ADMIN_PASSWORD") or PASSWORD
 SEERR_ADMIN_EMAIL = os.environ.get("SEERR_ADMIN_EMAIL", "admin@localhost")
+JELLYFIN_UI_CULTURE = os.environ.get("JELLYFIN_UI_CULTURE", "pt-BR")
+JELLYFIN_METADATA_COUNTRY = os.environ.get("JELLYFIN_METADATA_COUNTRY", "BR")
+JELLYFIN_METADATA_LANGUAGE = os.environ.get("JELLYFIN_METADATA_LANGUAGE", "pt-BR")
+MEDIA_LANGUAGE = os.environ.get("MEDIA_LANGUAGE", "pt-BR")
+DEFAULT_QUALITY_PROFILE = os.environ.get("DEFAULT_QUALITY_PROFILE") or (
+    "Português (Brasil) - 1080p" if MEDIA_LANGUAGE == "pt-BR" else "HD-1080p"
+)
 TIMEOUT = max(60, int(os.environ.get("BOOTSTRAP_TIMEOUT", "600")))
 BOOTSTRAP_DEADLINE = time.monotonic() + TIMEOUT
 VPN_ENABLED = os.environ.get("VPN_ENABLED", "false").lower() == "true"
@@ -357,40 +364,6 @@ def jellyfin_auth_header(token: str = "") -> dict[str, str]:
 
 def ensure_jellyfin() -> tuple[str, str]:
     jellyfin = Api("http://jellyfin:8096")
-    public = wait_until(
-        "Jellyfin",
-        lambda: jellyfin.request("/System/Info/Public"),
-    )
-
-    if not public.get("StartupWizardCompleted", False):
-        # Jellyfin initializes its first user on GET /Startup/User. Posting
-        # credentials before this request can fail with HTTP 400/404.
-        first_user = wait_until(
-            "Jellyfin first-user initialization",
-            lambda: jellyfin.request("/Startup/User"),
-        )
-        try:
-            jellyfin.request(
-                "/Startup/User",
-                "POST",
-                {"Name": USERNAME, "Password": PASSWORD},
-            )
-        except ApiError:
-            # A previous interrupted setup may already have set a password.
-            # Preserve that account and let the normal login verify it.
-            pass
-        jellyfin.request(
-            "/Startup/Configuration",
-            "POST",
-            {
-                "ServerName": "Jelly Stack",
-                "UICulture": "pt-BR",
-                "MetadataCountryCode": "BR",
-                "PreferredMetadataLanguage": "pt-BR",
-            },
-        )
-        jellyfin.request("/Startup/Complete", "POST", {})
-
     def login():
         return jellyfin.request(
             "/Users/AuthenticateByName",
@@ -399,7 +372,49 @@ def ensure_jellyfin() -> tuple[str, str]:
             jellyfin_auth_header(),
         )
 
-    authenticated = wait_until("Jellyfin administrator login", login)
+    def initialize_or_login():
+        public = jellyfin.request("/System/Info/Public")
+        if not isinstance(public, dict):
+            return None
+        # Some versions expose a stale or absent wizard flag while loading.
+        # Never reset an existing account merely because the public flag is false.
+        if public.get("StartupWizardCompleted") is True:
+            return login()
+        try:
+            jellyfin.request("/Startup/User")
+        except ApiError as error:
+            if error.status not in (401, 403, 404):
+                raise
+            # The startup endpoints are closed on an initialized server.
+            return login()
+
+        # The startup endpoint is open. Verify the account before completing
+        # the wizard; an interrupted setup may already have created the user.
+        try:
+            jellyfin.request(
+                "/Startup/User", "POST",
+                {"Name": USERNAME, "Password": PASSWORD},
+            )
+        except ApiError as error:
+            if error.status not in (400, 401, 403, 404, 409):
+                raise
+        try:
+            jellyfin.request(
+                "/Startup/Configuration", "POST",
+                {
+                    "ServerName": "Jelly Stack",
+                    "UICulture": JELLYFIN_UI_CULTURE,
+                    "MetadataCountryCode": JELLYFIN_METADATA_COUNTRY,
+                    "PreferredMetadataLanguage": JELLYFIN_METADATA_LANGUAGE,
+                },
+            )
+            jellyfin.request("/Startup/Complete", "POST", {})
+        except ApiError as error:
+            if error.status not in (401, 403, 404):
+                raise
+        return login()
+
+    authenticated = wait_until("Jellyfin initialization or administrator login", initialize_or_login)
     token = authenticated.get("AccessToken")
     user_id = (authenticated.get("User") or {}).get("Id")
     if not token or not user_id:
@@ -529,7 +544,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
             "POST",
             {"hostname": "radarr", "port": 7878, "apiKey": radarr_key, "useSsl": False, "baseUrl": ""},
         )
-        profile = preferred_profile(test, "Português (Brasil) - 1080p")
+        profile = preferred_profile(test, DEFAULT_QUALITY_PROFILE)
         active_directory = first_root_folder(test, "/data/media/movies")
         seerr.request(
             "/settings/radarr",
@@ -577,7 +592,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
             "POST",
             {"hostname": "sonarr", "port": 8989, "apiKey": sonarr_key, "useSsl": False, "baseUrl": ""},
         )
-        profile = preferred_profile(test, "Português (Brasil) - 1080p")
+        profile = preferred_profile(test, DEFAULT_QUALITY_PROFILE)
         active_directory = first_root_folder(test, "/data/media/tv")
         payload: dict[str, Any] = {
             "name": unique_resource_name("Sonarr", sonarr_instances),
@@ -632,8 +647,9 @@ def main() -> None:
 
     ensure_root_folder(radarr, "/data/media/movies")
     ensure_root_folder(sonarr, "/data/media/tv")
-    ensure_radarr_language_profiles(radarr)
-    ensure_sonarr_language_profiles(sonarr)
+    if MEDIA_LANGUAGE == "pt-BR":
+        ensure_radarr_language_profiles(radarr)
+        ensure_sonarr_language_profiles(sonarr)
     wait_until("Deluge WebUI and download labels", lambda: verify_deluge(DELUGE_PASSWORD) or True)
     ensure_download_client("radarr", radarr, DELUGE_PASSWORD)
     ensure_download_client("sonarr", sonarr, DELUGE_PASSWORD)
