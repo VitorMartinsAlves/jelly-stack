@@ -22,7 +22,7 @@ jobs:
       WG_KEY: ${{ secrets.JELLY_VPN_WIREGUARD_PRIVATE_KEY }}
       WG_ADDRESSES: ${{ secrets.JELLY_VPN_WIREGUARD_ADDRESSES }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Prepare isolated VPN environment
         run: |
           set -eu
