@@ -157,7 +157,23 @@ Atualizar imagens com backup das configurações e do ambiente:
 
     sudo bash ./update.sh
 
-O update baixa as imagens antes de interromper os serviços, faz backup de config/ e .env, atualiza os containers e reaplica as integrações automáticas. O backup não é um rollback automático. Backups com mais de 21 dias são removidos. A pasta de mídia em DATA_ROOT não é copiada; mantenha um backup separado dos arquivos.
+O update registra os IDs das imagens anteriores, baixa as imagens antes de interromper os serviços, gera um snapshot de config/ e .env com checksum, atualiza e reaplica o bootstrap. Se a atualização falhar depois do snapshot, tenta restaurar as configurações e imagens locais anteriores. Execute deploy primeiro para aplicar mudanças na topologia ou adicionar serviços novos. Requer Python 3 no host. O rollback não restaura o código Git nem a mídia, e não garante desfazer efeitos externos das aplicações. Os snapshots e tags locais jelly-stack-rollback são preservados até limpeza manual; acompanhe o espaço em disco e não execute prune se precisar deles.
+
+Restauração manual (interrompe a stack e preserva a configuração substituída em backups/pre-restore.*):
+
+    sudo bash ./restore.sh backups/snapshot-...
+
+Para fixar imagens por digest, sem reiniciar containers:
+
+    sudo bash scripts/lock-images.sh
+
+Isso cria um lock local para o modo direto ou VPN atual. O wrapper aplica o lock automaticamente. Execute o script novamente para escolher novos digests; sem lock, os tags padrão continuam sendo usados. Renovate está configurado para sugerir pins e atualizações via PR quando instalado no repositório.
+
+Diagnóstico sem imprimir credenciais:
+
+    sudo bash scripts/doctor.sh
+
+Os healthchecks HTTP indicam disponibilidade dos serviços; não substituem testes completos de integração.
 
 ## Instalações existentes
 

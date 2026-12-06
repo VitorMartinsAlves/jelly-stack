@@ -24,10 +24,10 @@ jobs:
 
       - name: Check Bash syntax
         run: |
-          bash -n deploy.sh update.sh scripts/compose.sh scripts/validate-env.sh scripts/ensure-admin-password.sh tests/test-env-validation.sh tests/test-env-generation.sh
+          for script in deploy.sh update.sh restore.sh scripts/*.sh tests/*.sh; do bash -n "$script"; done
 
       - name: ShellCheck
-        run: shellcheck deploy.sh update.sh scripts/compose.sh scripts/validate-env.sh scripts/ensure-admin-password.sh tests/test-env-validation.sh tests/test-env-generation.sh
+        run: shellcheck deploy.sh update.sh restore.sh scripts/*.sh tests/*.sh
 
       - name: Validate Python bootstrap and run unit tests
         run: |
@@ -201,6 +201,24 @@ jobs:
           fi
           cat "$RUNNER_TEMP/bootstrap-second-run.log"
           sudo bash ./scripts/compose.sh ps
+
+      - name: Verify service healthchecks
+        run: |
+          for service in deluge prowlarr radarr sonarr jellyfin seerr; do
+            for attempt in {1..30}; do
+              status="$(docker inspect -f '{{.State.Health.Status}}' "jelly-$service")"
+              [[ "$status" != healthy ]] || break
+              sleep 2
+            done
+            [[ "$status" == healthy ]]
+          done
+
+      - name: Verify snapshot update and restore
+        run: |
+          sudo bash update.sh
+          snapshot="$(find backups -maxdepth 1 -type d -name 'snapshot-*' -print -quit)"
+          sudo bash restore.sh "$snapshot"
+          sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
 
       - name: Diagnose failed container startup
         if: failure()

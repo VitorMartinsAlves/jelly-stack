@@ -66,4 +66,11 @@ if [[ "$vpn_enabled" == true ]]; then
   compose_args+=(-f "$ROOT/compose.vpn.yaml")
 fi
 
+if [[ "${JELLY_SKIP_IMAGE_LOCK:-0}" != 1 ]]; then
+  mode=direct
+  [[ "$vpn_enabled" != true ]] || mode=vpn
+  lock="$ROOT/compose.images.$mode.yaml"
+  if [[ -f "$lock" ]]; then compose_args+=(-f "$lock"); fi
+fi
+
 exec docker compose "${compose_args[@]}" "$@"
