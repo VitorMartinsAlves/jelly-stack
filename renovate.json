@@ -5,8 +5,7 @@
     "docker:pinDigests"
   ],
   "enabledManagers": [
-    "docker-compose",
-    "github-actions"
+    "docker-compose"
   ],
   "automerge": false,
   "packageRules": [

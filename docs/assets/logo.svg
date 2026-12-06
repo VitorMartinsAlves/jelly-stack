@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Jelly Stack logo">
+  <rect width="128" height="128" rx="28" fill="#101827"/>
+  <path d="M22 43 64 21 106 43 64 65Z" fill="#64e5d1"/>
+  <path d="M22 60 64 82 106 60v16L64 98 22 76Z" fill="#b9a7ff"/>
+  <path d="M22 86 64 108 106 86" fill="none" stroke="#64e5d1" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M57 37v12l15-6Z" fill="#101827"/>
+</svg>
