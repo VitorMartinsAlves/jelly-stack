@@ -92,6 +92,18 @@ jobs:
           bash scripts/compose.sh config -q
 
 
+      - name: Render shared storage (direct and VPN)
+        run: |
+          for mode in direct vpn; do
+            if [[ "$mode" == direct ]]; then
+              sed '/^\(DOWNLOADS_PATH\|MOVIES_PATH\|TV_PATH\)=/d' .env.ci > .env
+            else
+              sed '/^\(DOWNLOADS_PATH\|MOVIES_PATH\|TV_PATH\)=/d' .env.vpn.ci > .env
+            fi
+            bash scripts/compose.sh --profile bootstrap config --format json > "$RUNNER_TEMP/shared-$mode.json"
+            python3 tests/test_shared_storage.py "$RUNNER_TEMP/shared-$mode.json" "$mode"
+          done
+
   integration:
     name: Fresh install with real containers
     runs-on: ubuntu-latest
@@ -111,9 +123,7 @@ jobs:
           PUID=1000
           PGID=1000
           DATA_ROOT=./data
-          DOWNLOADS_PATH=/mnt/jelly-downloads
-          MOVIES_PATH=/mnt/jelly-movies
-          TV_PATH=/mnt/jelly-tv
+          STORAGE_MODE=shared
           WEB_BIND_IP=127.0.0.1
           VPN_ENABLED=false
           EOF
@@ -125,6 +135,11 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/deploy.log"
+
+      - name: Verify actual hardlinks inside Radarr and Sonarr
+        run: |
+          sudo bash scripts/compose.sh exec -T --user 1000:1000 radarr sh -ec 'src=$(mktemp /data/downloads/.ci-link.XXXXXX); dst=/data/media/movies/$(basename "$src"); trap "rm -f \"$src\" \"$dst\"" EXIT; ln "$src" "$dst"; test "$(stat -c %i "$src")" = "$(stat -c %i "$dst")"'
+          sudo bash scripts/compose.sh exec -T --user 1000:1000 sonarr sh -ec 'src=$(mktemp /data/downloads/.ci-link.XXXXXX); dst=/data/media/tv/$(basename "$src"); trap "rm -f \"$src\" \"$dst\"" EXIT; ln "$src" "$dst"; test "$(stat -c %i "$src")" = "$(stat -c %i "$dst")"'
 
       - name: Simulate stale Seerr service settings
         run: |

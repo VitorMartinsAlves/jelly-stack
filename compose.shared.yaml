@@ -1,0 +1,19 @@
+# Shared data mount keeps downloads and libraries in one mount namespace.
+# Jellyfin retains its read-only library mounts; Deluge only needs downloads.
+services:
+  radarr:
+    volumes: !override
+      - type: bind
+        source: ./config/radarr
+        target: /config
+      - type: bind
+        source: ${DATA_ROOT:-./data}
+        target: /data
+  sonarr:
+    volumes: !override
+      - type: bind
+        source: ./config/sonarr
+        target: /config
+      - type: bind
+        source: ${DATA_ROOT:-./data}
+        target: /data

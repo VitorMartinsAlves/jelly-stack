@@ -93,7 +93,7 @@ Não use WEB_BIND_IP=0.0.0.0 sem firewall e proxy HTTPS. Nunca exponha a WebUI d
 
 ## Downloads e biblioteca
 
-Os caminhos do host são configuráveis individualmente no .env. Dentro dos containers, os caminhos permanecem estáveis: downloads em `/data/downloads`, filmes em `/data/media/movies`, séries em `/data/media/tv`, e Jellyfin em `/media/movies` e `/media/tv`. Se um campo estiver vazio, usa o padrão baseado em DATA_ROOT. Mantenha as pastas no mesmo filesystem quando possível, mas os bind mounts separados do Radarr/Sonarr podem impedir hardlinks mesmo nesse caso. Importações podem copiar os arquivos; um mount único de dados é necessário para garantir a topologia adequada a hardlinks.
+Os caminhos do host são configuráveis individualmente no .env. Dentro dos containers, os caminhos permanecem estáveis: downloads em `/data/downloads`, filmes em `/data/media/movies`, séries em `/data/media/tv`, e Jellyfin em `/media/movies` e `/media/tv`. Se um campo estiver vazio, usa o padrão baseado em DATA_ROOT. Com `STORAGE_MODE=auto` (padrão) e os três caminhos individuais vazios, Radarr/Sonarr recebem um único bind mount de DATA_ROOT em /data. Isso permite hardlinks quando downloads e biblioteca realmente estão no mesmo filesystem e as permissões permitem. Caminhos individuais explícitos mantêm o modo split e a compatibilidade com discos separados. Não há movimentação automática de mídia nem deduplicação retroativa.
 
     data/
     ├── downloads/
@@ -122,7 +122,7 @@ Exemplo de configuração separando pastas por discos:
     MOVIES_PATH=/mnt/media/Filmes
     TV_PATH=/mnt/media/Series
 
-O deploy cria os diretórios necessários e as subpastas `incomplete` e `complete` em DOWNLOADS_PATH. Não executa chown recursivo na biblioteca existente. Os diretórios devem ser distintos e não sobrepostos. Com os mounts separados atuais, a importação pode exigir cópia completa mesmo no mesmo filesystem.
+O deploy cria os diretórios necessários e as subpastas `incomplete` e `complete` em DOWNLOADS_PATH. Não executa chown recursivo na biblioteca existente. Os diretórios devem ser distintos e não sobrepostos. No modo split a importação pode exigir cópia completa mesmo no mesmo filesystem. Para habilitar hardlinks, organize os arquivos em DATA_ROOT/downloads, DATA_ROOT/media/movies e DATA_ROOT/media/tv, confirme que todos estão no mesmo filesystem, deixe os caminhos individuais vazios e use STORAGE_MODE=shared ou auto. O modo shared requer Compose 2.24.4+; use split se precisar manter a versão anterior. A troca de topologia não altera os caminhos internos dos aplicativos.
 
 ## VPN opcional
 
