@@ -228,7 +228,7 @@ class DelugeInitTests(unittest.TestCase):
                 [sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("formato Deluge não reconhecido", result.stderr)
+            self.assertIn("unrecognized Deluge format", result.stderr)
             self.assertEqual(core_path.read_bytes(), before)
 
     def test_migrates_pretty_printed_deluge_core_format(self):

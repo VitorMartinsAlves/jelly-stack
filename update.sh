@@ -3,14 +3,14 @@ set -Eeuo pipefail
 umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
-fail() { printf 'ERRO: %s\n' "$*" >&2; exit 1; }
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-[[ "$(id -u)" -eq 0 ]] || fail "Execute: sudo bash ./update.sh"
-command -v flock >/dev/null || fail "Instale util-linux (flock)."
-command -v python3 >/dev/null || fail "Instale Python 3."
+[[ "$(id -u)" -eq 0 ]] || fail "Run: sudo bash ./update.sh"
+command -v flock >/dev/null || fail "Install util-linux (flock)."
+command -v python3 >/dev/null || fail "Install Python 3."
 exec 9>/run/lock/jelly-stack.lock
-flock -n 9 || fail "Outra operação já está em andamento."
-docker info >/dev/null 2>&1 || fail "Docker indisponível."
+flock -n 9 || fail "Another operation is running."
+docker info >/dev/null 2>&1 || fail "Docker unavailable."
 bash scripts/validate-env.sh .env >/dev/null
 bash scripts/compose.sh config -q
 
@@ -19,13 +19,13 @@ chmod 700 backups
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 SNAPSHOT="$ROOT/backups/snapshot-$STAMP"
 mkdir -m 700 "$SNAPSHOT"
-printf 'Registrando imagens anteriores e configuração efetiva...\n'
+printf 'Recording previous images and effective configuration...\n'
 # Render before pulling: local tags retain the exact image IDs used by containers.
 bash scripts/compose.sh --profile bootstrap config --format json > "$SNAPSHOT/compose.json"
 python3 scripts/snapshot-images.py "$SNAPSHOT/compose.json" "$STAMP" ||
-  fail "Não foi possível registrar as imagens anteriores. Execute deploy antes de atualizar serviços novos."
+  fail "Could not record previous images. Deploy new services before updating."
 # Pull bootstrap too; otherwise the mutable Python base may change during provisioning.
-bash scripts/compose.sh --profile bootstrap --parallel 1 pull
+python3 scripts/pull-images.py
 
 phase=backup
 recover() {
@@ -33,13 +33,13 @@ recover() {
   trap - EXIT
   if (( rc != 0 )); then
     if [[ "$phase" == update ]]; then
-      printf 'Atualização falhou; restaurando snapshot %s.\n' "$SNAPSHOT" >&2
+      printf 'Update failed; restoring snapshot %s.\n' "$SNAPSHOT" >&2
       if ! bash "$ROOT/scripts/restore-snapshot.sh" "$SNAPSHOT"; then
-        printf 'ERRO: rollback falhou. Snapshot preservado em %s.\n' "$SNAPSHOT" >&2
+        printf 'ERROR: rollback failed. Snapshot retained at %s.\n' "$SNAPSHOT" >&2
       fi
     else
       bash "$ROOT/scripts/compose.sh" start >&2 || true
-      printf 'Backup incompleto; atualização cancelada.\n' >&2
+      printf 'Backup incomplete; update canceled.\n' >&2
     fi
   fi
   exit "$rc"
@@ -55,5 +55,5 @@ bash scripts/compose.sh up -d --remove-orphans --pull never --wait --wait-timeou
 bash scripts/compose.sh --profile bootstrap run --rm --no-deps --pull never bootstrap >/dev/null
 bash scripts/compose.sh ps
 trap - EXIT
-printf '\nAtualização concluída. Snapshot: %s\n' "$SNAPSHOT"
-printf 'O snapshot não contém mídia. Não remova as imagens jelly-stack-rollback enquanto precisar restaurá-lo.\n'
+printf '\nUpdate completed. Snapshot: %s\n' "$SNAPSHOT"
+printf 'The snapshot excludes media. Retain jelly-stack-rollback images while recovery is needed.\n'

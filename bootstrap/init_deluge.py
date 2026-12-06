@@ -65,7 +65,7 @@ def read_deluge_config(path: Path, label: str) -> tuple[dict, dict]:
         if remainder[settings_end:].strip():
             raise ValueError("unexpected content after Deluge configuration body")
     except (OSError, ValueError, json.JSONDecodeError) as error:
-        raise SystemExit(f"{label} existe, mas não pode ser validado: {error}") from None
+        raise SystemExit(f"{label} exists but could not be validated: {error}") from None
 
     return header, settings
 
@@ -79,8 +79,8 @@ def migrate_legacy_core_config(path: Path) -> bool:
     # versions intact; only skip migration when the serializer is unknown.
     if header["format"] != 1:
         print(
-            "AVISO: core.conf usa um formato Deluge não reconhecido; "
-            "configuração preservada sem migração.",
+            "WARNING: core.conf uses an unrecognized Deluge format; "
+            "configuration preserved without migration.",
             file=__import__("sys").stderr,
         )
         return False
@@ -155,9 +155,9 @@ def main() -> None:
     if not web_created:
         _, existing = read_deluge_config(config_dir / "web.conf", "Deluge web.conf")
         if not isinstance(existing.get("pwd_salt"), str) or not existing["pwd_salt"]:
-            raise SystemExit("Deluge web.conf existe, mas não contém um pwd_salt válido.")
+            raise SystemExit("Deluge web.conf exists but has no valid pwd_salt.")
         if not isinstance(existing.get("pwd_sha1"), str) or not existing["pwd_sha1"]:
-            raise SystemExit("Deluge web.conf existe, mas não contém um pwd_sha1 válido.")
+            raise SystemExit("Deluge web.conf exists but has no valid pwd_sha1.")
     print(
         f"Deluge defaults: web.conf={'created' if web_created else 'preserved'}, "
         f"core.conf={'created' if core_created else 'migrated' if core_migrated else 'preserved'}",

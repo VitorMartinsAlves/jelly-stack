@@ -150,7 +150,7 @@ By default, the bootstrap creates Brazilian Portuguese 1080p and 4K profiles, in
 
 ## Optional add-ons
 
-Enable `BAZARR_ENABLED=true` for subtitle management, `QBITTORRENT_ENABLED=true` for an additional download client, or `DASHBOARD_ENABLED=true` for a local service launcher with HTTP readiness indicators. All three are off by default and bind to loopback. Deluge remains the automatically configured download client. See [optional add-on setup](docs/advanced.md#optional-add-ons) before enabling them.
+Enable `BAZARR_ENABLED=true` for subtitle management, `QBITTORRENT_ENABLED=true` for an additional download client, or `DASHBOARD_ENABLED=true` for a local service launcher with HTTP readiness indicators. All three are off by default and bind to loopback. Deluge remains the default; opt in to automatic qBittorrent and Bazarr setup using the installer or the documented settings. See [optional add-on setup](docs/advanced.md#optional-add-ons) before enabling them.
 
 ## Configuration
 
@@ -246,6 +246,9 @@ Apply changes with `sudo bash ./deploy.sh`. To disable the VPN, set `VPN_ENABLED
 | `sudo bash scripts/compose.sh logs --tail=100 radarr` | Inspect service logs |
 | `sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap` | Reconcile application integrations |
 | `sudo bash update.sh` | Update images with a configuration snapshot |
+| `sudo bash scripts/backup.sh` | Create a configuration-only backup without updating images |
+| `python3 scripts/schedule.py preview` | Preview optional scheduled maintenance |
+| `sudo python3 scripts/remote-backup.py` | Upload a verified snapshot to an initialized Restic repository |
 | `sudo bash scripts/lock-images.sh` | Resolve and save local image digest locks |
 | `sudo bash restore.sh backups/snapshot-...` | Restore a selected snapshot |
 | `sudo bash scripts/compose.sh stop` | Stop services without deleting configuration |
@@ -261,7 +264,7 @@ Use the Compose wrapper so the correct storage mode, VPN mode and local image lo
 - The Jellyfin cache is excluded. Keep a separate backup of valuable media.
 - Retain the local `jelly-stack-rollback/*` image tags needed for restoration. Do not indiscriminately prune Docker images.
 - Snapshots and rollback images currently require manual retention management.
-- The core application and Python images are pinned by digest from a passing direct-mode integration run. Upgrade the Git checkout to obtain new tested defaults; an existing local image lock takes precedence. Optional Gluetun is not yet pinned to a live-tested version. Renovate configuration is included for dependency PRs when the service is installed.
+- The core application and Python images are pinned by digest from a passing direct-mode integration run. Upgrade the Git checkout to obtain new tested defaults; an existing local image lock takes precedence. Gluetun and the optional add-ons also use pinned registry manifests; live VPN validation still requires credentials. Renovate configuration is included for dependency PRs when the service is installed.
 
 ## FAQ
 

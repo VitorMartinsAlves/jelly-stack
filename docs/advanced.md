@@ -36,7 +36,7 @@ The ARM64 workflow runs a native Linux integration test. The image vulnerability
 
 ## Pinned default images
 
-The core images use registry digests captured in [successful x86-64 integration run 47601348544](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47601348544). The ARM64 workflow verifies that the same pins can be pulled and started on ARM64. Gluetun remains unpinned until its VPN integration can be validated. Update the repository to receive new default image pins; update.sh will not silently upgrade a pinned image.
+The core images use registry digests captured in [successful x86-64 integration run 47601348544](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47601348544). The ARM64 workflow verifies that the same pins can be pulled and started on ARM64. Gluetun, Bazarr and qBittorrent are pinned to registry manifest digests resolved in [run 47605683983](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605683983). The live VPN test requires provider credentials. Update the repository to receive new default image pins; update.sh will not silently upgrade a pinned image.
 
 ## Optional add-ons
 
@@ -58,7 +58,7 @@ Open http://127.0.0.1:6767 and enable authentication. Under Settings → Library
 
 Open http://127.0.0.1:8080. On a new installation the temporary admin password is printed in the private container log (read it locally using `sudo bash scripts/compose.sh logs qbittorrent`). Set a permanent strong password before use. Set download paths to /data/downloads/complete and /data/downloads/incomplete if needed, and configure Radarr/Sonarr download clients manually. Use qbittorrent:8080 in direct mode or gluetun:8080 in VPN mode. Choose distinct categories. To manage download clients yourself, set DELUGE_AUTO_CONFIGURE=false and then disable the existing Deluge client manually in Radarr/Sonarr; subsequent bootstrap runs will not re-enable or rewrite it. Deluge itself remains installed and configured. This extension does not migrate existing torrents or replace Deluge automatically. See [LinuxServer's qBittorrent documentation](https://docs.linuxserver.io/images/docker-qbittorrent/).
 
-When VPN is enabled qBittorrent shares Gluetun's network namespace; verify egress and leak protection before relying on it. Optional images initially use upstream tags; use the image-lock tool for the selected topology. The lock filename is separated by enabled add-ons, preventing old locks from reintroducing disabled services. Existing no-add-on lock filenames are unchanged.
+When VPN is enabled qBittorrent shares Gluetun's network namespace; verify egress and leak protection before relying on it. Optional images are pinned by manifest digest; use the image-lock tool for the selected topology if needed. The lock filename is separated by enabled add-ons, preventing old locks from reintroducing disabled services. Existing no-add-on lock filenames are unchanged.
 
 ## Health notifications (optional)
 
@@ -72,4 +72,22 @@ To schedule periodic checks yourself, use the root crontab, replacing the absolu
 */5 * * * * /usr/bin/python3 /absolute/path/to/jelly-stack/scripts/check-health.py --notify
 ```
 
-The monitor cannot notify when the entire host is offline; use independent external uptime monitoring for that case. No cron entry is installed automatically.
+The optional systemd timers described below can automate these checks instead of cron. The monitor cannot notify when the entire host is offline; use independent external uptime monitoring for that case. No cron entry is installed automatically.
+
+## Automatic optional-service setup and client selection
+
+For a new installation, the interactive wizard offers Deluge or qBittorrent and optional Bazarr. To opt in from an existing installation, set QBITTORRENT_ENABLED=true, QBITTORRENT_AUTO_CONFIGURE=true and DOWNLOAD_CLIENT=qbittorrent. For Bazarr, set BAZARR_ENABLED=true and BAZARR_AUTO_CONFIGURE=true. Fresh add-on configuration uses the shared password or the optional dedicated password; existing custom passwords are never reset. Set BAZARR_API_KEY to the existing key when adopting an existing Bazarr. The bootstrap connects Bazarr to local Arr services; providers and subtitle-language profiles still require your choices. qBittorrent uses admin, creates separate categories and configures its download paths. Switching disables the local Deluge integration without deleting jobs. DOWNLOAD_CLIENT=manual leaves existing Arr clients alone. Review active torrents before switching; this is not a torrent-state migration. Bazarr's native password storage uses MD5; use a separate strong random password and retain loopback access.
+
+## Scheduled configuration backup and encrypted remote copies
+
+`sudo bash scripts/backup.sh` creates a consistent configuration-only snapshot without downloading new images. It briefly stops running services and resumes them afterward. Media and container image archives are not included.
+
+Preview timers: `python3 scripts/schedule.py preview --notify --retention`. Install with sudo and action install instead of preview; use remove to remove the timers. Scheduling is opt-in and requires systemd. Default daily backup and five-minute health check; retention and external notifications are opt-in. For remote backups install Restic, initialize your own encrypted repository and provide RESTIC_REPOSITORY and RESTIC_PASSWORD_FILE in a root-only /etc/jelly-stack/restic.env; use --remote on timer installation. Keep the password file and offsite credentials separately. Remote snapshots include only configuration; local rollback tags are not portable. On a new host, restore to a staging directory, verify checksums, inspect paths and image availability, and migrate config/.env manually before deployment. Never restore a remote archive directly over live data.
+
+## Assisted media migration
+
+Run `python3 scripts/migrate.py --downloads /mnt/downloads --movies /mnt/movies --tv /mnt/tv` to preview the existing paths. Add --apply only on a fresh checkout to create a validated private .env without overwriting existing settings. No files are moved or copied. Review ownership, make independent backups and deploy. Third-party application databases and active torrent migration are not automated.
+
+## Registry rate limits
+
+Deploy and update resolve unique image references and pull sequentially before starting or replacing services. Immutable digest references already present locally are reused; mutable references are always pulled. Transient network errors and registry rate limits (including retry-after responses) use bounded exponential backoff. A permanent error stops the operation rather than silently changing a pin. No image is replaced before the required pulls succeed.

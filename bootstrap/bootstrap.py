@@ -15,6 +15,7 @@ from typing import Any
 
 from stack_api import Api, ApiError, arr_request
 from stack_deluge import verify_deluge as provision_deluge
+from stack_addons import configure_bazarr, configure_qbittorrent
 from stack_profiles import ensure_radarr_language_profiles, ensure_sonarr_language_profiles
 
 
@@ -37,6 +38,9 @@ BOOTSTRAP_DEADLINE = time.monotonic() + TIMEOUT
 VPN_ENABLED = os.environ.get("VPN_ENABLED", "false").lower() == "true"
 DELUGE_HOST = "gluetun" if VPN_ENABLED else "deluge"
 DELUGE_AUTO_CONFIGURE = os.environ.get("DELUGE_AUTO_CONFIGURE", "true") == "true"
+DOWNLOAD_CLIENT = os.environ.get("DOWNLOAD_CLIENT", "deluge")
+QBITTORRENT_PASSWORD = os.environ.get("QBITTORRENT_ADMIN_PASSWORD") or PASSWORD
+BAZARR_PASSWORD = os.environ.get("BAZARR_ADMIN_PASSWORD") or PASSWORD
 CONFIG = Path(os.environ.get("CONFIG_ROOT", "/config"))
 SERVICES = {
     "radarr": ("http://radarr:7878", "radarr", 7878, "/api/v3"),
@@ -245,6 +249,37 @@ def ensure_download_client(service: str, api: Api, password: str) -> None:
     arr_request(api, "/downloadclient", "POST", resource)
 
 
+def ensure_qbittorrent_client(service: str, api: Api, password: str) -> None:
+    existing = arr_request(api, "/downloadclient")
+    local = next((item for item in existing
+                  if str(item.get("implementation", "")).casefold() == "qbittorrent"
+                  and str(schema_field_value(item, "host") or "").casefold() in {"qbittorrent", "gluetun"}
+                  and int(schema_field_value(item, "port") or 0) == 8080), None)
+    category = "movieCategory" if service == "radarr" else "tvCategory"
+    values = {"host": "gluetun" if VPN_ENABLED else "qbittorrent", "port": 8080,
+              "username": "admin", "password": password, "useSsl": False, "urlBase": "",
+              category: "radarr-qbit" if service == "radarr" else "sonarr-qbit"}
+    resource = copy.deepcopy(local) if local else schema_object(api, "/downloadclient/schema", "QBittorrent")
+    resource = set_schema_fields(resource, values, required={"host", "port", "username", "password", category})
+    resource["enable"] = True
+    if not local:
+        resource.update({"name": unique_resource_name("qBittorrent (Jelly Stack)", existing),
+                         "protocol": "torrent", "priority": 1})
+    arr_request(api, "/downloadclient/test", "POST", resource)
+    if local:
+        arr_request(api, f"/downloadclient/{local['id']}", "PUT", resource)
+    else:
+        arr_request(api, "/downloadclient", "POST", resource)
+    # Don't delete old clients or change third-party clients. Retain queued downloads.
+    for item in existing:
+        if (str(item.get("implementation", "")).casefold() == "deluge"
+                and str(schema_field_value(item, "host") or "").casefold() in {"deluge", "gluetun"}
+                and int(schema_field_value(item, "port") or 0) == 8112 and item.get("enable")):
+            disabled = copy.deepcopy(item)
+            disabled["enable"] = False
+            arr_request(api, f"/downloadclient/{item['id']}", "PUT", disabled)
+
+
 def ensure_internet_archive_indexer(prowlarr: Api) -> None:
     """Add the legal public-domain Internet Archive source when supported."""
     existing = arr_request(prowlarr, "/indexer")
@@ -265,7 +300,7 @@ def ensure_internet_archive_indexer(prowlarr: Api) -> None:
         None,
     )
     if schema is None:
-        print("AVISO: definição opcional do Internet Archive indisponível no Prowlarr.", file=sys.stderr)
+        print("WARNING: Optional Internet Archive definition unavailable in Prowlarr.", file=sys.stderr)
         return
 
     schema.update({
@@ -280,8 +315,8 @@ def ensure_internet_archive_indexer(prowlarr: Api) -> None:
         arr_request(prowlarr, "/indexer", "POST", schema)
     except ApiError as error:
         print(
-            "AVISO: Internet Archive não foi adicionado porque o teste do "
-            f"Prowlarr ou a criação falhou: {error}",
+            "WARNING: Internet Archive was not added because its Prowlarr "
+            f"test or creation failed: {error}",
             file=sys.stderr,
         )
         return
@@ -652,9 +687,24 @@ def main() -> None:
         ensure_radarr_language_profiles(radarr)
         ensure_sonarr_language_profiles(sonarr)
     wait_until("Deluge WebUI and download labels", lambda: verify_deluge(DELUGE_PASSWORD) or True)
-    if DELUGE_AUTO_CONFIGURE:
+    if os.environ.get("QBITTORRENT_AUTO_CONFIGURE") == "true":
+        configure_qbittorrent(QBITTORRENT_PASSWORD, "gluetun" if VPN_ENABLED else "qbittorrent", wait_until)
+    if DOWNLOAD_CLIENT == "qbittorrent":
+        ensure_qbittorrent_client("radarr", radarr, QBITTORRENT_PASSWORD)
+        ensure_qbittorrent_client("sonarr", sonarr, QBITTORRENT_PASSWORD)
+    elif DOWNLOAD_CLIENT == "deluge" and DELUGE_AUTO_CONFIGURE:
         ensure_download_client("radarr", radarr, DELUGE_PASSWORD)
         ensure_download_client("sonarr", sonarr, DELUGE_PASSWORD)
+        for api in (radarr, sonarr):
+            for item in arr_request(api, "/downloadclient"):
+                if (str(item.get("name", "")).startswith("qBittorrent (Jelly Stack)")
+                        and str(item.get("implementation", "")).casefold() == "qbittorrent"
+                        and item.get("enable")):
+                    disabled = copy.deepcopy(item)
+                    disabled["enable"] = False
+                    arr_request(api, f"/downloadclient/{item['id']}", "PUT", disabled)
+    if os.environ.get("BAZARR_AUTO_CONFIGURE") == "true":
+        configure_bazarr(BAZARR_PASSWORD, os.environ.get("BAZARR_API_KEY"), radarr_key, sonarr_key, wait_until)
     ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)
     ensure_internet_archive_indexer(prowlarr)
     active_indexers = [
@@ -667,9 +717,9 @@ def main() -> None:
     ]
     if not torrent_indexers:
         print(
-            "AVISO: nenhum indexador de torrents está ativo no Prowlarr. "
-            "Solicitações do Seerr podem chegar ao Radarr/Sonarr, mas não haverá "
-            "releases para enviar ao Deluge. Adicione indexadores compatíveis no Prowlarr.",
+            "WARNING: No torrent indexer is enabled in Prowlarr. "
+            "Seerr requests can reach Radarr/Sonarr, but no "
+            "releases will be sent to the download client. Configure authorized indexers in Prowlarr.",
             file=sys.stderr,
         )
     seerr, _ = seerr_login()
@@ -681,7 +731,7 @@ def main() -> None:
     print(f"Radarr: {USERNAME} / {RADARR_PASSWORD}")
     print(f"Sonarr: {USERNAME} / {SONARR_PASSWORD}")
     print(f"Prowlarr: {USERNAME} / {PROWLARR_PASSWORD}")
-    print(f"Seerr: {USERNAME} / {PASSWORD} (conta Jellyfin)")
+    print(f"Seerr: {USERNAME} / {PASSWORD} (Jellyfin account)")
     print(f"Deluge: admin / {DELUGE_PASSWORD}")
 
 

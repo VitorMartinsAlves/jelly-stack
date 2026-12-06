@@ -3,9 +3,9 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 bash scripts/compose.sh ps --all
-printf '\n=== Espaço em disco ===\n'
+printf '\n=== Disk space ===\n'
 df -h -- "$ROOT"
-printf '\n=== Estado dos containers ===\n'
+printf '\n=== Container status ===\n'
 containers="$(docker ps -aq --filter label=com.docker.compose.project=jelly-stack)"
 if [[ -n "$containers" ]]; then
   mapfile -t ids <<< "$containers"
@@ -13,4 +13,4 @@ if [[ -n "$containers" ]]; then
 fi
 printf '\n=== Docker storage ===\n'
 docker system df
-printf '\nLogs: sudo bash scripts/compose.sh logs --tail=100 SERVICO (podem conter dados sensíveis).\n'
+printf '\nLogs: sudo bash scripts/compose.sh logs --tail=100 SERVICE (may contain sensitive data).\n'

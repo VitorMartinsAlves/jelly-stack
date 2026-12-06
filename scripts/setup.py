@@ -27,7 +27,18 @@ def prepare(root):
     if language not in ("en", "pt-BR"):
         raise ValueError("Choose en or pt-BR.")
     english = language == "en"
+    client = prompt("Download client (deluge or qbittorrent)", "deluge")
+    if client not in ("deluge", "qbittorrent"):
+        raise ValueError("Choose deluge or qbittorrent.")
+    subtitles = prompt("Enable automatic Bazarr subtitle setup (yes/no)", "no")
+    if subtitles not in ("yes", "no"):
+        raise ValueError("Choose yes or no.")
     updates = {
+        "DOWNLOAD_CLIENT": client,
+        "QBITTORRENT_ENABLED": "true" if client == "qbittorrent" else "false",
+        "QBITTORRENT_AUTO_CONFIGURE": "true" if client == "qbittorrent" else "false",
+        "BAZARR_ENABLED": "true" if subtitles == "yes" else "false",
+        "BAZARR_AUTO_CONFIGURE": "true" if subtitles == "yes" else "false",
         "PUID": prompt("Media owner UID", uid if uid != "0" else "1000"),
         "PGID": prompt("Media owner GID", gid if gid != "0" else "1000"),
         "TZ": prompt("Time zone", "Etc/UTC" if english else "America/Sao_Paulo"),

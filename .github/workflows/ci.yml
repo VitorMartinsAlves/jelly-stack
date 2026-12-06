@@ -39,6 +39,9 @@ jobs:
           python3 tests/test_bootstrap.py
           python3 tests/test_deluge_init.py
           python3 tests/test_health_monitor.py
+          python3 tests/test_technical_helpers.py
+          python3 tests/test_image_pull.py
+          python3 -m py_compile scripts/*.py dashboard/*.py
 
       - name: Test environment validation
         run: |
@@ -270,7 +273,7 @@ jobs:
             echo "Expected update to fail"
             exit 1
           fi
-          grep -q 'Snapshot restaurado' "$RUNNER_TEMP/rollback.log"
+          grep -q 'Snapshot restored' "$RUNNER_TEMP/rollback.log"
           sudo cp "$RUNNER_TEMP/bootstrap-original.py" bootstrap/bootstrap.py
           trap - EXIT
           sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null

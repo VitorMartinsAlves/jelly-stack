@@ -1,20 +1,35 @@
-name: Optional add-on smoke test
+name: Optional add-on integration and rollback
 on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'compose.bazarr.yaml'
-      - 'compose.qbittorrent*.yaml'
-      - 'compose.dashboard.yaml'
+      - 'compose*.yaml'
       - 'dashboard/**'
-      - 'scripts/compose.sh'
+      - 'scripts/**'
+      - 'bootstrap/**'
+      - 'deploy.sh'
+      - 'update.sh'
       - '.github/workflows/addons.yml'
 permissions:
   contents: read
+concurrency:
+  group: addons-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  image-digests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Resolve registry manifest digests
+        run: |
+          for image in lscr.io/linuxserver/bazarr:latest@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6 lscr.io/linuxserver/qbittorrent:latest@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163 qmcgaw/gluetun:latest@sha256:80faf355d0449c1074db78fdde44601cacf177f00e00f200cc315d0a9fcebd83; do
+            digest="$(docker buildx imagetools inspect "$image" | awk '$1=="Digest:" && !seen {print $2; seen=1}')"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s@%s\n' "$image" "$digest"
+          done
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,20 +37,80 @@ jobs:
       - name: Prepare isolated add-on environment
         run: |
           cp .env.example .env
-          sed -i 's/^STACK_ADMIN_PASSWORD=.*/STACK_ADMIN_PASSWORD=ci-addons-test-password-123/;s/^BAZARR_ENABLED=.*/BAZARR_ENABLED=true/;s/^QBITTORRENT_ENABLED=.*/QBITTORRENT_ENABLED=true/;s/^DASHBOARD_ENABLED=.*/DASHBOARD_ENABLED=true/' .env
-          mkdir -p config/{bazarr,qbittorrent} data/{downloads,media/movies,media/tv}
-          sudo chown -R 1000:1000 config data
-      - name: Start optional services
-        run: sudo bash scripts/compose.sh up -d --wait --wait-timeout 300 bazarr qbittorrent dashboard
-      - name: Verify dashboard lists optional services
+          sed -i 's/^STACK_ADMIN_PASSWORD=.*/STACK_ADMIN_PASSWORD=ci-addons-test-password-123/;s/^BAZARR_ENABLED=.*/BAZARR_ENABLED=true/;s/^QBITTORRENT_ENABLED=.*/QBITTORRENT_ENABLED=true/;s/^DASHBOARD_ENABLED=.*/DASHBOARD_ENABLED=true/;s/^BAZARR_AUTO_CONFIGURE=.*/BAZARR_AUTO_CONFIGURE=true/;s/^QBITTORRENT_AUTO_CONFIGURE=.*/QBITTORRENT_AUTO_CONFIGURE=true/;s/^DOWNLOAD_CLIENT=.*/DOWNLOAD_CLIENT=qbittorrent/;s|^DATA_ROOT=.*|DATA_ROOT=/mnt/jelly-addons|' .env
+      - name: Deploy all services and verify provisioning
         run: |
+          sudo bash deploy.sh > "$RUNNER_TEMP/deploy.log" 2>&1 || { cat "$RUNNER_TEMP/deploy.log"; exit 1; }
+          sudo bash scripts/compose.sh up -d --wait --wait-timeout 300
+          sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
           curl -fsS http://127.0.0.1:8780/api/status > "$RUNNER_TEMP/status.json"
           python3 - "$RUNNER_TEMP/status.json" <<'PY'
           import json, sys
           status = {row["name"]: row["available"] for row in json.load(open(sys.argv[1]))}
-          assert status["Bazarr"] and status["qBittorrent"]
-          assert "Jellyfin" in status
+          assert len(status) == 8 and all(status.values()), status
           PY
+          sudo python3 scripts/check-health.py
+      - name: Verify qBittorrent integration persisted
+        run: |
+          sudo python3 - <<'PY'
+          import xml.etree.ElementTree as ET, json, urllib.request
+          for service, port in [('radarr',7878),('sonarr',8989)]:
+              key=ET.parse(f'config/{service}/config.xml').findtext('ApiKey')
+              request=urllib.request.Request(f'http://127.0.0.1:{port}/api/v3/downloadclient',headers={'X-Api-Key':key})
+              with urllib.request.urlopen(request) as response:
+                  clients=json.load(response)
+              assert len([x for x in clients if x['implementation'].lower()=='qbittorrent' and x['enable']])==1
+              assert not any(x['implementation'].lower()=='deluge' and x['enable'] for x in clients)
+          PY
+      - name: Verify standalone backup and Restic encrypted round-trip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y restic
+          sudo bash scripts/backup.sh
+          # Backup resumes containers asynchronously; wait for their real healthchecks.
+          sudo bash scripts/compose.sh up -d --no-recreate --wait --wait-timeout 300
+          sudo python3 scripts/check-health.py
+          umask 077
+          openssl rand -hex 32 > "$RUNNER_TEMP/restic-password"
+          export RESTIC_REPOSITORY="$RUNNER_TEMP/restic-repo"
+          export RESTIC_PASSWORD_FILE="$RUNNER_TEMP/restic-password"
+          sudo --preserve-env=RESTIC_REPOSITORY,RESTIC_PASSWORD_FILE restic init
+          sudo --preserve-env=RESTIC_REPOSITORY,RESTIC_PASSWORD_FILE python3 scripts/remote-backup.py
+          sudo --preserve-env=RESTIC_REPOSITORY,RESTIC_PASSWORD_FILE restic check
+          sudo --preserve-env=RESTIC_REPOSITORY,RESTIC_PASSWORD_FILE restic restore latest --target "$RUNNER_TEMP/remote-restore"
+          checksum="$(sudo find "$RUNNER_TEMP/remote-restore" -name SHA256SUMS -print -quit)"
+          test -n "$checksum"
+          # Restic preserves the root-owned 0700 snapshot directory. Verify as root
+          # without weakening backup permissions or executing an interpolated command.
+          sudo bash -c 'cd -- "$1" && sha256sum --check --strict SHA256SUMS' bash "$(dirname "$checksum")"
+          python3 scripts/schedule.py preview --notify --remote --retention > "$RUNNER_TEMP/units.txt"
+          grep -q 'OnCalendar=daily' "$RUNNER_TEMP/units.txt"
+          grep -q 'OnUnitActiveSec=5min' "$RUNNER_TEMP/units.txt"
+      - name: Verify backup, update and manual restore
+        run: |
+          sudo bash update.sh
+          snapshot="$(sudo find backups -maxdepth 1 -type d -name 'snapshot-*' -print | sort | tail -n 1)"
+          sudo bash restore.sh "$snapshot"
+          sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
+      - name: Verify automatic rollback with all add-ons
+        run: |
+          cp bootstrap/bootstrap.py "$RUNNER_TEMP/bootstrap-original.py"
+          trap 'cp "$RUNNER_TEMP/bootstrap-original.py" bootstrap/bootstrap.py' EXIT
+          printf 'raise SystemExit(41)\n' > bootstrap/bootstrap.py
+          if sudo bash update.sh > "$RUNNER_TEMP/rollback.log" 2>&1; then exit 1; fi
+          grep -q 'Snapshot restored' "$RUNNER_TEMP/rollback.log"
+          cp "$RUNNER_TEMP/bootstrap-original.py" bootstrap/bootstrap.py
+          trap - EXIT
+          sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
+          sudo python3 scripts/check-health.py
+          for service in bazarr qbittorrent dashboard; do
+            docker inspect -f '{{.Config.Image}}' "jelly-$service" | grep -q '^jelly-stack-rollback/'
+          done
+      - name: Record tested upstream image digests
+        run: |
+          for image in lscr.io/linuxserver/bazarr:latest@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6 lscr.io/linuxserver/qbittorrent:latest@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163; do
+            docker image inspect --format '{{join .RepoDigests "\n"}}' "$image"
+          done
       - name: Cleanup
         if: always()
         run: sudo bash scripts/compose.sh down --remove-orphans || true
