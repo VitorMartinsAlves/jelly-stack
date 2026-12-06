@@ -26,8 +26,10 @@ services:
         source: ./config/deluge
         target: /config
     restart: "no"
+    network_mode: none
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
   deluge:
     image: lscr.io/linuxserver/deluge:latest
@@ -259,6 +261,7 @@ services:
     restart: "no"
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
 
 networks:
   media:

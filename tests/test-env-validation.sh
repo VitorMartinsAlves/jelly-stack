@@ -168,4 +168,39 @@ write_direct_env "$TMP_DIR/invalid-timeout.env"
 sed 's/^BOOTSTRAP_TIMEOUT=.*/BOOTSTRAP_TIMEOUT=10/' "$TMP_DIR/invalid-timeout.env" > "$TMP_DIR/invalid-timeout2.env"
 expect_fail "timeout de bootstrap abaixo do mínimo" "$TMP_DIR/invalid-timeout2.env"
 
+for timeout in 060 089 999999999999999999999999999999; do
+  sed "s/^BOOTSTRAP_TIMEOUT=.*/BOOTSTRAP_TIMEOUT=$timeout/" "$TMP_DIR/direct.env" > "$TMP_DIR/timeout.env"
+  expect_fail "timeout ambíguo ou fora do intervalo" "$TMP_DIR/timeout.env"
+done
+
+for value in '/mnt/media # comment' ' /mnt/media' "\$HOME/media"; do
+  write_direct_env "$TMP_DIR/ambiguous.env"
+  printf 'MOVIES_PATH=%s\n' "$value" >> "$TMP_DIR/ambiguous.env"
+  expect_fail "valor ambíguo no Compose" "$TMP_DIR/ambiguous.env"
+done
+write_direct_env "$TMP_DIR/overlap.env"
+printf 'MOVIES_PATH=./data/downloads/films\n' >> "$TMP_DIR/overlap.env"
+expect_fail "pastas de mídia sobrepostas" "$TMP_DIR/overlap.env"
+
+write_direct_env "$TMP_DIR/protected.env"
+printf 'TV_PATH=./config/jellyfin\n' >> "$TMP_DIR/protected.env"
+expect_fail "pasta de mídia dentro da configuração" "$TMP_DIR/protected.env"
+
+write_direct_env "$TMP_DIR/compose-override.env"
+printf 'COMPOSE_FILE=/tmp/other.yaml\n' >> "$TMP_DIR/compose-override.env"
+expect_fail "variável de controle do Compose no .env" "$TMP_DIR/compose-override.env"
+
+# Exercise the actual wrapper with a fake Docker executable.
+mkdir -p "$TMP_DIR/wrapper/scripts" "$TMP_DIR/bin"
+cp "$ROOT/scripts/compose.sh" "$VALIDATOR" "$TMP_DIR/wrapper/scripts/"
+write_direct_env "$TMP_DIR/wrapper/.env"
+cat > "$TMP_DIR/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+[[ -z "${DOWNLOADS_PATH+x}${MOVIES_PATH+x}${TV_PATH+x}${COMPOSE_ENV_FILES+x}" ]]
+EOF
+chmod +x "$TMP_DIR/bin/docker"
+PATH="$TMP_DIR/bin:$PATH" DOWNLOADS_PATH=/wrong MOVIES_PATH=/wrong TV_PATH=/wrong COMPOSE_ENV_FILES=/wrong \
+  bash "$TMP_DIR/wrapper/scripts/compose.sh" config -q
+
 printf 'Todos os testes de validação de ambiente passaram.\n'

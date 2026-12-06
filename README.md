@@ -28,7 +28,7 @@ O Deluge WebUI usa a conta interna `admin`; sua API de autenticação recebe som
 
 Em instalações existentes, não restaure o marcador `CHANGE_ME`: escolha uma senha que corresponda às credenciais já configuradas. O script não gera outra senha quando encontra arquivos persistentes, para evitar divergência com contas existentes.
 
-> Proteja o arquivo `.env`: o deploy aplica permissão `600` e ele não é versionado pelo Git.
+> Proteja o arquivo `.env`: o deploy aplica permissão `600` e ele não é versionado pelo Git. Use valores literais sem aspas iniciais, interpolação com dólar, espaços nas bordas ou comentários inline. Coloque comentários em linhas separadas.
 
 ## Requisitos
 
@@ -59,7 +59,7 @@ Inicie:
 
     sudo bash ./deploy.sh
 
-O script valida as configurações, cria os diretórios e baixa as imagens uma por vez. Falhas temporárias de rede/registry (timeout, DNS, reset de conexão, HTTP 429/5xx) recebem até quatro tentativas automáticas com espera progressiva. Depois inicia os serviços e aguarda o bootstrap terminar. Em caso de sucesso, a saída contém exclusivamente seis linhas com o login e a senha de cada plataforma. Mensagens operacionais do Docker são ocultadas; erros continuam sendo exibidos.
+O script valida as configurações, cria os diretórios e baixa as imagens uma por vez. Falhas temporárias de rede/registry (timeout, DNS, reset de conexão, HTTP 429/5xx) recebem até quatro tentativas automáticas com espera progressiva. Depois inicia os serviços e aguarda o bootstrap terminar. Em caso de sucesso, a saída padrão contém seis linhas com o login e a senha de cada plataforma. Avisos e diagnósticos são enviados para stderr, inclusive quando a configuração termina com sucesso.
 
 O bootstrap é um serviço Compose sob o perfil bootstrap, executado uma única vez pelo deploy. Para executar manualmente depois de iniciar os serviços:
 
@@ -93,7 +93,7 @@ Não use WEB_BIND_IP=0.0.0.0 sem firewall e proxy HTTPS. Nunca exponha a WebUI d
 
 ## Downloads e biblioteca
 
-Os caminhos do host são configuráveis individualmente no .env. Dentro dos containers, os caminhos permanecem estáveis: downloads em `/data/downloads`, filmes em `/data/media/movies`, séries em `/data/media/tv`, e Jellyfin em `/media/movies` e `/media/tv`. Se um campo estiver vazio, usa o padrão baseado em DATA_ROOT. Mantenha as pastas no mesmo filesystem para permitir hardlinks e importação sem cópia adicional.
+Os caminhos do host são configuráveis individualmente no .env. Dentro dos containers, os caminhos permanecem estáveis: downloads em `/data/downloads`, filmes em `/data/media/movies`, séries em `/data/media/tv`, e Jellyfin em `/media/movies` e `/media/tv`. Se um campo estiver vazio, usa o padrão baseado em DATA_ROOT. Mantenha as pastas no mesmo filesystem quando possível, mas os bind mounts separados do Radarr/Sonarr podem impedir hardlinks mesmo nesse caso. Importações podem copiar os arquivos; um mount único de dados é necessário para garantir a topologia adequada a hardlinks.
 
     data/
     ├── downloads/
@@ -122,7 +122,7 @@ Exemplo de configuração separando pastas por discos:
     MOVIES_PATH=/mnt/media/Filmes
     TV_PATH=/mnt/media/Series
 
-O deploy cria os diretórios necessários e as subpastas `incomplete` e `complete` em DOWNLOADS_PATH. Não executa chown recursivo na biblioteca existente. Para evitar cópias completas na importação, deixe downloads e biblioteca no mesmo filesystem.
+O deploy cria os diretórios necessários e as subpastas `incomplete` e `complete` em DOWNLOADS_PATH. Não executa chown recursivo na biblioteca existente. Os diretórios devem ser distintos e não sobrepostos. Com os mounts separados atuais, a importação pode exigir cópia completa mesmo no mesmo filesystem.
 
 ## VPN opcional
 
@@ -157,11 +157,11 @@ Atualizar imagens com backup das configurações e do ambiente:
 
     sudo bash ./update.sh
 
-O update faz backup de config/ e .env, atualiza as imagens, reinicia os serviços e reaplica as integrações automáticas. Backups com mais de 21 dias são removidos. A pasta de mídia em DATA_ROOT não é copiada; mantenha um backup separado dos arquivos.
+O update baixa as imagens antes de interromper os serviços, faz backup de config/ e .env, atualiza os containers e reaplica as integrações automáticas. O backup não é um rollback automático. Backups com mais de 21 dias são removidos. A pasta de mídia em DATA_ROOT não é copiada; mantenha um backup separado dos arquivos.
 
 ## Instalações existentes
 
-O bootstrap não apaga bancos nem duplica integrações. Radarr, Sonarr e Prowlarr recebem a autenticação definida em STACK_ADMIN_USERNAME e STACK_ADMIN_PASSWORD no .env por variáveis de ambiente, portanto o login desses três painéis será alinhado a esses valores. Jellyfin e Seerr não têm senhas existentes redefinidas: se o usuário/senha do .env não autenticar, o bootstrap interrompe a configuração. No Deluge, a senha padrão de fábrica (deluge) pode ser migrada para a senha do .env; uma senha personalizada é preservada e precisa ser alinhada manualmente. Faça backup dos diretórios config/ antes de atualizar uma instalação existente.
+O bootstrap não apaga bancos nem duplica integrações. Radarr, Sonarr e Prowlarr recebem a autenticação definida em STACK_ADMIN_USERNAME e STACK_ADMIN_PASSWORD no .env pela API de configuração de cada aplicativo, portanto o login desses três painéis será alinhado a esses valores. Jellyfin e Seerr não têm senhas existentes redefinidas: se o usuário/senha do .env não autenticar, o bootstrap interrompe a configuração. No Deluge, a senha padrão de fábrica (deluge) pode ser migrada para a senha do .env; uma senha personalizada é preservada e precisa ser alinhada manualmente. Faça backup dos diretórios config/ antes de atualizar uma instalação existente.
 
 **Atenção:** remover config/ apaga os bancos e as configurações dos aplicativos. Isso não é necessário em uma instalação nova e não deve ser usado como etapa de atualização.
 

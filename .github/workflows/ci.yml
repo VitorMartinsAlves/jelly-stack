@@ -128,6 +128,7 @@ jobs:
 
       - name: Simulate stale Seerr service settings
         run: |
+          sudo bash ./scripts/compose.sh stop seerr
           sudo python3 - <<'PY'
           import json
           from pathlib import Path
@@ -152,6 +153,7 @@ jobs:
 
       - name: Verify bootstrap repairs existing Seerr instances
         run: |
+          sudo bash ./scripts/compose.sh start seerr
           if ! sudo bash ./scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap             > "$RUNNER_TEMP/bootstrap-repair.log" 2>&1; then
             cat "$RUNNER_TEMP/bootstrap-repair.log"
             exit 1
