@@ -8,10 +8,11 @@ The project prioritizes a reproducible, secure, plug-and-play media server. Feat
 - [x] PR #14 implements automatic Bazarr/qBittorrent setup, client selection, configuration snapshots, Restic, timers, assisted media-path migration and optional image pins.
 - [x] Fix CI readiness check after a standalone backup restart (9ee3750).
 - [x] Address registry retry-after errors with bounded per-image backoff and cached immutable pins; regression tests added.
+- [x] Fix Restic checksum verification in CI: restored root-only directory must be entered as root. Keep 0700 permissions intact.
 - [ ] Verify the latest PR #14 commit: lint, unit tests, AMD64, ARM64, add-on provisioning, local Restic round-trip, update/restore and forced rollback.
 - [ ] Merge only after all relevant checks pass; verify the resulting main commit.
 
-Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [registry failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605973477), [add-on failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605973467). The earlier add-on integration reached standalone backup before failing on startup readiness; do not claim the full rollback or Restic round-trip is validated yet.
+Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [registry failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605973477), [add-on failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605973467). The [4b6c7b2 add-on run](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47606583816) passed deployment, idempotent provisioning, qBittorrent integration, standalone backup, Restic repository check and encrypted restore. Checksum verification failed because the unprivileged CI shell could not enter the root-owned restored directory. The main CI, ARM64 and secret scan passed for that SHA. The full checksum and add-on rollback validation remain pending on the corrected commit.
 
 ## 1 — Stability and security / v1.0
 
