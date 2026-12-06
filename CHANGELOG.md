@@ -23,3 +23,6 @@ Notable changes to Jelly Stack are documented here. Releases will use [Semantic 
 - English operational messages and optional-service recovery tests.
 
 - Pin optional image registry manifests for reproducible deployments.
+
+- Harden snapshot and archive preflight, including checksum manifests, private directories and link validation.
+- Require full integration and secret scans on the exact main commit before release publication.
