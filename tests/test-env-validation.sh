@@ -173,7 +173,7 @@ for timeout in 060 089 999999999999999999999999999999; do
   expect_fail "timeout ambíguo ou fora do intervalo" "$TMP_DIR/timeout.env"
 done
 
-for value in '/mnt/media # comment' ' /mnt/media' '$HOME/media'; do
+for value in '/mnt/media # comment' ' /mnt/media' "\$HOME/media"; do
   write_direct_env "$TMP_DIR/ambiguous.env"
   printf 'MOVIES_PATH=%s\n' "$value" >> "$TMP_DIR/ambiguous.env"
   expect_fail "valor ambíguo no Compose" "$TMP_DIR/ambiguous.env"
