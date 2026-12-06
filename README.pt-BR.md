@@ -1,0 +1,35 @@
+# Jelly Stack — servidor de mídia self-hosted
+
+[English documentation](README.md)
+
+Stack Docker Compose com Jellyfin, Seerr, Radarr, Sonarr, Prowlarr e Deluge. O Gluetun é opcional. O bootstrap automatiza contas, bibliotecas, pastas raiz e integrações; não fornece mídia ou credenciais de serviços externos.
+
+## Instalação rápida
+
+Requisitos: Linux, Docker Engine, Docker Compose 2.24.4+ (para armazenamento compartilhado/VPN), Git, Bash, util-linux, coreutils, tar e Python 3 para atualizações.
+
+```bash
+git clone https://github.com/VitorMartinsAlves/jelly-stack.git
+cd jelly-stack
+cp .env.example .env
+chmod 600 .env
+sudo bash ./deploy.sh
+```
+
+Confira PUID, PGID, TZ e DATA_ROOT no .env. Em instalação nova, CHANGE_ME gera senha forte automaticamente. Não restaure esse marcador em instalações existentes. Por padrão, os painéis ficam disponíveis apenas em 127.0.0.1: Jellyfin 8096, Seerr 5055, Radarr 7878, Sonarr 8989, Prowlarr 9696 e Deluge 8112. Use túnel SSH ou rede privada para acesso remoto.
+
+## Armazenamento, idioma e operação
+
+O modo STORAGE_MODE=auto utiliza um mount compartilhado quando os caminhos individuais estão vazios. Hardlinks exigem o mesmo filesystem e permissões compatíveis. Com discos separados, utilize split e configure DOWNLOADS_PATH, MOVIES_PATH e TV_PATH. Não há migração ou deduplicação automática de arquivos.
+
+São criados perfis Português (Brasil) de 1080p e 4K no Radarr/Sonarr. Para outro idioma, selecione o perfil adequado no Seerr e nos aplicativos conectados. Adicione apenas fontes de mídia que você tem autorização para utilizar.
+
+```bash
+sudo bash scripts/doctor.sh
+sudo bash update.sh
+sudo bash restore.sh backups/snapshot-...
+```
+
+O rollback depende dos snapshots e imagens locais preservadas; não restaura mídia nem código Git. Não exponha interfaces administrativas ou arquivos de credenciais à internet.
+
+Consulte o [README em inglês](README.md) para todos os detalhes de configuração, VPN, segurança, diagnóstico, backup e testes.

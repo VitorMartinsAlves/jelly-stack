@@ -1,202 +1,312 @@
-# Jelly Stack — instalação automática
+<div align="center">
 
-Stack Docker Compose com Jellyfin, Seerr, Radarr, Sonarr, Prowlarr e Deluge. A instalação padrão funciona sem VPN. O Gluetun é opcional e isola somente o tráfego do Deluge.
+# Jelly Stack — Self-hosted Jellyfin Media Server with Docker Compose
 
-## O que é configurado automaticamente
+**Your media. Your server. One deployment.**
 
-Ao executar o deploy.sh, o bootstrap aguarda as APIs ficarem disponíveis e faz a configuração inicial:
+An automated Docker Compose media stack for Jellyfin, Seerr, Radarr, Sonarr, Prowlarr and Deluge, with optional Gluetun VPN support. Spend less time wiring services together and more time enjoying your own media library.
 
-- **Jellyfin:** cria o administrador e as bibliotecas Movies e TV Shows.
-- **Radarr / Sonarr:** habilita autenticação por formulário, cria as pastas raiz e configura o Deluge como cliente de downloads.
-- **Prowlarr:** conecta automaticamente ao Radarr e ao Sonarr usando as chaves de API geradas por cada aplicação.
-- **Seerr:** conecta ao Jellyfin, Radarr e Sonarr. O login do Seerr usa a mesma conta administrativa do Jellyfin.
-- **Deluge:** configura a senha da WebUI, as pastas de download, habilita o plugin Label e cria as categorias necessárias para Radarr e Sonarr.
+[![CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/VitorMartinsAlves/jelly-stack/actions/workflows/ci.yml)
+[![Docker Compose](https://img.shields.io/badge/Docker_Compose-2.24.4%2B-2496ED?logo=docker&logoColor=white)](#requirements)
+[![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)](#requirements)
+[![VPN](https://img.shields.io/badge/VPN-Optional-0891B2)](#optional-vpn)
+[![Storage](https://img.shields.io/badge/Storage-Hardlink_ready-7C3AED)](#storage-and-hardlinks)
 
-O bootstrap é idempotente: pode ser executado novamente sem recriar usuários, apagar bibliotecas ou duplicar integrações já existentes. Configurações persistentes são preservadas.
+[Quick start](#quick-start) · [What's included](#whats-included) · [Storage](#storage-and-hardlinks) · [VPN](#optional-vpn) · [FAQ](#faq) · [Português (Brasil)](README.pt-BR.md)
 
-**Prowlarr:** conecta os indexadores ao Radarr/Sonarr e tenta adicionar o Internet Archive como fonte pública de obras em domínio público. Como essa fonte depende de um serviço externo, se o teste de conectividade falhar ela é ignorada com um aviso, sem impedir a instalação. O catálogo do Internet Archive não é focado em português e não substitui trackers brasileiros.
+</div>
 
-Para conteúdo em português, o catálogo atual do Prowlarr lista trackers brasileiros privados como **Amigos Share Club, BJ-Share, BrasilTracker, CapybaraBR, Locadora e Samaritano**. Eles exigem conta ativa (e alguns podem exigir convite/API); por isso a stack não inventa credenciais nem tenta cadastrá-los sem autorização. Adicione no Prowlarr apenas os trackers nos quais você já tem conta. A lista oficial de suporte fica em [Prowlarr — Supported Indexers](https://wiki.servarr.com/prowlarr/supported-indexers).
+---
 
-O bootstrap cria no Radarr os perfis **Português (Brasil) - 1080p** e **Português (Brasil) - 4K**, sem alterar os perfis existentes. No Sonarr v4, os idiomas são tratados por **Custom Formats**, não pelo antigo sistema de Language Profiles. Por isso, o bootstrap cria o formato **Jelly Stack - Portuguese Audio**, que reconhece português e português do Brasil, e gera os perfis **Português (Brasil) - 1080p** e **Português (Brasil) - 4K** com preferência de áudio em português. Esses perfis exigem que o Sonarr reconheça português no release; itens sem idioma identificável ou em outro idioma não atendem ao perfil. No Seerr, selecione o perfil de qualidade desejado ao solicitar o filme ou a série.
+## Why Jelly Stack?
 
-## Credenciais administrativas
+Most media server setups require installing several containers, copying API keys and configuring each integration manually. Jelly Stack automates the initial provisioning through the applications' APIs and keeps the deployment manageable with a small set of commands.
 
-O usuário administrativo inicial é `admin`. Na primeira execução, se `STACK_ADMIN_PASSWORD=CHANGE_ME` e ainda não houver arquivos de configuração persistentes, o deploy gera uma senha aleatória forte, grava-a no `.env` e a apresenta no resumo final das credenciais. A senha permanece no arquivo para as próximas execuções. Também é possível definir sua própria senha com pelo menos 10 caracteres.
+- **Automated setup** — create administrative accounts, libraries, root folders, download categories and application integrations.
+- **No mandatory VPN** — start directly on your network or route only Deluge through Gluetun.
+- **Storage that makes sense** — use a shared data mount for hardlinks, or keep separate host paths for existing disks.
+- **Secure defaults** — web interfaces bind to loopback, with optional separate service passwords.
+- **Operational tools included** — healthchecks, diagnostics, image digest locking, configuration snapshots and attempted rollback on update failure.
+- **Repeatable provisioning** — re-run the bootstrap to reconcile supported integrations without wiping databases.
+- **Real-container CI** — test the deployment, hardlink creation, healthchecks, repeated provisioning and update/restore flows.
 
-Senhas independentes podem ser definidas em RADARR_ADMIN_PASSWORD, SONARR_ADMIN_PASSWORD, PROWLARR_ADMIN_PASSWORD e DELUGE_ADMIN_PASSWORD; valores vazios preservam a senha compartilhada. O bootstrap atualiza o login dos serviços Arr e as credenciais das integrações. Para rotacionar Deluge já configurado, altere primeiro sua senha pela interface e depois o .env; para Jellyfin/Seerr, altere a conta Jellyfin e STACK_ADMIN_PASSWORD em conjunto. Não há reset automático de senhas personalizadas.
+Designed for Linux homelabs, home media servers and VPS deployments. The project configures infrastructure; it does not supply media, subscriptions, tracker credentials or copyrighted content.
 
-O Deluge WebUI usa a conta interna `admin`; sua API de autenticação recebe somente a senha. O Seerr autentica usando a conta Jellyfin, portanto não cria uma senha independente. O e-mail do proprietário começa como `admin@localhost`; substitua `SEERR_ADMIN_EMAIL` por um endereço real caso use notificações por e-mail.
+## What's included
 
-Em instalações existentes, não restaure o marcador `CHANGE_ME`: escolha uma senha que corresponda às credenciais já configuradas. O script não gera outra senha quando encontra arquivos persistentes, para evitar divergência com contas existentes.
+| Application | Purpose | Local port |
+| --- | --- | ---: |
+| [Jellyfin](https://jellyfin.org/) | Stream your personal movies and TV library | 8096 |
+| [Seerr](https://docs.seerr.dev/) | Discover and request movies and series | 5055 |
+| [Radarr](https://radarr.video/) | Organize and manage movies | 7878 |
+| [Sonarr](https://sonarr.tv/) | Organize and manage TV series | 8989 |
+| [Prowlarr](https://prowlarr.com/) | Manage and synchronize indexers | 9696 |
+| [Deluge](https://deluge-torrent.org/) | BitTorrent download client | 8112 |
+| [Gluetun](https://github.com/qdm12/gluetun) | Optional VPN gateway for Deluge | — |
 
-> Proteja o arquivo `.env`: o deploy aplica permissão `600` e ele não é versionado pelo Git. Use valores literais sem aspas iniciais, interpolação com dólar, espaços nas bordas ou comentários inline. Coloque comentários em linhas separadas.
+### How the services work together
 
-## Requisitos
+```mermaid
+flowchart LR
+    U[User] --> S[Seerr]
+    S --> R[Radarr]
+    S --> T[Sonarr]
+    R <-->|Indexers| P[Prowlarr]
+    T <-->|Indexers| P
+    R --> D[Deluge]
+    T --> D
+    D --> DL[Downloads]
+    DL -->|Import| M[Movies and TV]
+    R --> M
+    T --> M
+    M -->|Read-only library| J[Jellyfin]
+    J --> U
+    D -. Optional tunnel .-> V[Gluetun VPN]
+```
 
-- Linux x86-64 ou ARM64.
-- Docker Engine e Docker Compose plugin v2.24 ou superior.
-- bash, flock, realpath, install e chown no host.
-- Espaço em disco para downloads e biblioteca.
+Seerr handles requests, Radarr and Sonarr manage the libraries, Prowlarr synchronizes indexers, Deluge handles downloads, and Jellyfin serves the resulting media. Gluetun is optional and does not tunnel the other applications.
 
-## Instalação
+## Quick start
 
-    git clone https://github.com/VitorMartinsAlves/jelly-stack.git
-    cd jelly-stack
-    cp .env.example .env
+### Requirements
 
-Ajuste apenas o que for necessário no .env:
+- Linux host with Docker Engine and Docker Compose **2.24.4+** recommended (required for shared storage or VPN mode).
+- Git, Bash, Python 3 (for update/restore operations), GNU coreutils, tar, and util-linux (`flock`).
+- Administrative access via `sudo` and sufficient storage for media, containers and backups.
+- x86-64 is exercised by the GitHub-hosted integration tests. Other architectures, including ARM64, depend on upstream image support and have not been verified by this CI.
 
-- STACK_ADMIN_USERNAME / STACK_ADMIN_PASSWORD: credenciais compartilhadas. A senha é gerada automaticamente se permanecer como `CHANGE_ME` em uma instalação nova.
-- SEERR_ADMIN_EMAIL: e-mail do administrador do Seerr (padrão local admin@localhost).
-- PUID / PGID: usuário e grupo que terão os arquivos de mídia.
-- DATA_ROOT: diretório-base padrão. Use caminho absoluto para outro disco.
-- DOWNLOADS_PATH: pasta de downloads no host. Vazia = `DATA_ROOT/downloads`.
-- MOVIES_PATH: pasta final de filmes no host. Vazia = `DATA_ROOT/media/movies`.
-- TV_PATH: pasta final de séries no host. Vazia = `DATA_ROOT/media/tv`.
-- WEB_BIND_IP: 127.0.0.1 por padrão; para Tailscale, use o IP Tailscale da VPS.
-- VPN_ENABLED: mantenha false para iniciar sem VPN.
+See [Docker's installation documentation](https://docs.docker.com/engine/install/) if Docker is not installed.
 
-Inicie:
+### 1. Clone and configure
 
-    sudo bash ./deploy.sh
+```bash
+git clone https://github.com/VitorMartinsAlves/jelly-stack.git
+cd jelly-stack
+cp .env.example .env
+chmod 600 .env
+id -u
+id -g
+```
 
-O script valida as configurações, cria os diretórios e baixa as imagens uma por vez. Falhas temporárias de rede/registry (timeout, DNS, reset de conexão, HTTP 429/5xx) recebem até quatro tentativas automáticas com espera progressiva. Depois inicia os serviços e aguarda o bootstrap terminar. Em caso de sucesso, a saída padrão contém seis linhas com o login e a senha de cada plataforma. Avisos e diagnósticos são enviados para stderr, inclusive quando a configuração termina com sucesso.
+Edit `.env` to match your host's user/group IDs and preferred time zone. The default is `America/Sao_Paulo`; choose your local IANA time zone if needed.
 
-O bootstrap é um serviço Compose sob o perfil bootstrap, executado uma única vez pelo deploy. Para executar manualmente depois de iniciar os serviços:
+For a fresh deployment with the default layout, you can leave `STACK_ADMIN_PASSWORD=CHANGE_ME`. The deployment script generates and saves a strong password automatically. Set `DATA_ROOT` to a dedicated media directory if you prefer a separate drive.
 
-    sudo bash ./scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap
+### 2. Deploy
 
-Em uma primeira instalação, não remova as pastas config/ nem data/ durante uma atualização.
+```bash
+sudo bash ./deploy.sh
+```
 
-## Acesso aos painéis
+The script validates configuration, prepares directories, pulls images, starts containers and provisions service integrations. Transient image pull failures are retried. On success, stdout contains the six service credentials; warnings and diagnostic output go to stderr. Keep the output private.
 
-Os painéis ficam vinculados ao loopback da VPS por padrão. Na sua máquina, abra o túnel SSH:
+### 3. Open your applications
 
-    ssh \
-      -L 5055:127.0.0.1:5055 \
-      -L 7878:127.0.0.1:7878 \
-      -L 8989:127.0.0.1:8989 \
-      -L 9696:127.0.0.1:9696 \
-      -L 8112:127.0.0.1:8112 \
-      -L 8096:127.0.0.1:8096 \
-      USUARIO@IP_DA_VPS
+Start with [Seerr](http://127.0.0.1:5055/) to manage requests and [Jellyfin](http://127.0.0.1:8096/) to access your library.
 
-| Aplicativo | Endereço |
-|---|---|
+| Web interface | URL on the server |
+| --- | --- |
+| Jellyfin | http://127.0.0.1:8096 |
 | Seerr | http://127.0.0.1:5055 |
 | Radarr | http://127.0.0.1:7878 |
 | Sonarr | http://127.0.0.1:8989 |
 | Prowlarr | http://127.0.0.1:9696 |
 | Deluge | http://127.0.0.1:8112 |
-| Jellyfin | http://127.0.0.1:8096 |
 
-Não use WEB_BIND_IP=0.0.0.0 sem firewall e proxy HTTPS. Nunca exponha a WebUI do Deluge diretamente à internet.
+If the server is remote, use SSH port forwarding from your own computer:
 
-## Downloads e biblioteca
+```bash
+ssh -N \
+  -L 8096:127.0.0.1:8096 \
+  -L 5055:127.0.0.1:5055 \
+  -L 7878:127.0.0.1:7878 \
+  -L 8989:127.0.0.1:8989 \
+  -L 9696:127.0.0.1:9696 \
+  -L 8112:127.0.0.1:8112 \
+  user@your-server
+```
 
-Os caminhos do host são configuráveis individualmente no .env. Dentro dos containers, os caminhos permanecem estáveis: downloads em `/data/downloads`, filmes em `/data/media/movies`, séries em `/data/media/tv`, e Jellyfin em `/media/movies` e `/media/tv`. Se um campo estiver vazio, usa o padrão baseado em DATA_ROOT. Com `STORAGE_MODE=auto` (padrão) e os três caminhos individuais vazios, Radarr/Sonarr recebem um único bind mount de DATA_ROOT em /data. Isso permite hardlinks quando downloads e biblioteca realmente estão no mesmo filesystem e as permissões permitem. Caminhos individuais explícitos mantêm o modo split e a compatibilidade com discos separados. Não há movimentação automática de mídia nem deduplicação retroativa.
+For private LAN or Tailscale access, set `WEB_BIND_IP` to the corresponding server address. Do not expose administrative interfaces directly to the internet. Use an authenticated HTTPS reverse proxy or private network where appropriate.
 
-    data/
+> [!IMPORTANT]
+> Provisioning does not guarantee a working indexer or available media. Configure sources you are authorized to use in Prowlarr. Jelly Stack attempts an optional Internet Archive integration, but skips it if the upstream definition or live test is unavailable. Only download or share media you have the legal right to use.
+
+## What is configured automatically?
+
+| Service | Bootstrap behavior |
+| --- | --- |
+| Jellyfin | Initial administrator, Movies and TV Shows libraries |
+| Seerr | Jellyfin authentication, library synchronization and Radarr/Sonarr connections |
+| Radarr and Sonarr | Form authentication, root folders and Deluge download client |
+| Prowlarr | Radarr/Sonarr application connections and indexer synchronization |
+| Deluge | WebUI password initialization, download paths, Label plugin and application categories |
+
+The bootstrap also creates Brazilian Portuguese 1080p and 4K profiles, including a Portuguese audio custom format in Sonarr. New local Seerr instances prefer the Portuguese 1080p profile when available. **For English or other languages, select or create an appropriate quality and language profile in Radarr/Sonarr and configure it as your default in Seerr.** Existing user profiles are not automatically replaced. Language detection depends on release metadata and the applications' own capabilities.
+
+## Configuration
+
+All deployment settings are managed through [`.env.example`](.env.example). Use literal values without leading quotes, dollar-sign interpolation, surrounding whitespace or inline comments. Place comments on separate lines.
+
+| Setting | Default / behavior |
+| --- | --- |
+| `STACK_ADMIN_USERNAME` | `admin` |
+| `STACK_ADMIN_PASSWORD` | `CHANGE_ME` generates a password on fresh installs; custom values must contain at least 10 characters |
+| `RADARR_ADMIN_PASSWORD`, `SONARR_ADMIN_PASSWORD`, `PROWLARR_ADMIN_PASSWORD`, `DELUGE_ADMIN_PASSWORD` | Empty inherits the shared password; optional independent passwords |
+| `SEERR_ADMIN_EMAIL` | `admin@localhost`; set a real address if using notifications |
+| `PUID`, `PGID` | `1000`, `1000`; match media ownership |
+| `TZ` | `America/Sao_Paulo` |
+| `BOOTSTRAP_TIMEOUT` | `600` seconds (60–3600 allowed) |
+| `STORAGE_MODE` | `auto`; shared when individual paths are empty, otherwise split |
+| `DATA_ROOT` | `./data` |
+| `DOWNLOADS_PATH`, `MOVIES_PATH`, `TV_PATH` | Empty uses the corresponding directory under `DATA_ROOT` |
+| `WEB_BIND_IP` | `127.0.0.1` |
+| `VPN_ENABLED` | `false` |
+
+Seerr uses the Jellyfin account; Deluge WebUI is password-based and uses its internal admin identity. The Arr applications' logins are reconciled with the configured values. For existing Jellyfin or Deluge installations, update their actual credentials before changing the corresponding `.env` values; customized passwords are not silently reset. Never restore the `CHANGE_ME` placeholder on an existing installation.
+
+## Storage and hardlinks
+
+The default layout keeps downloads and library files under one dedicated data directory:
+
+```text
+jelly-stack/
+├── config/                 # Persistent service configuration
+├── backups/                # Protected configuration snapshots
+└── data/                   # DATA_ROOT
     ├── downloads/
     │   ├── incomplete/
     │   └── complete/
     └── media/
         ├── movies/
         └── tv/
+```
 
-Caminhos configurados:
+| Mode | Best for | Behavior |
+| --- | --- | --- |
+| `auto` | Most fresh installations | Shared if all three individual paths are empty; split otherwise |
+| `shared` | One dedicated filesystem | Radarr/Sonarr receive a single `/data` mount |
+| `split` | Separate drives or legacy layouts | Individual mounts; imports may require a full copy |
 
-| Aplicativo | Caminho dentro do container |
-|---|---|
-| Deluge | /data/downloads/complete |
-| Radarr | /data/media/movies |
-| Sonarr | /data/media/tv |
-| Jellyfin — filmes | /media/movies |
-| Jellyfin — séries | /media/tv |
+Hardlinks can prevent duplicate disk usage when seeding and library files are on the same filesystem and permissions permit linking. A shared mount does not overcome physical filesystem boundaries. Jellyfin retains read-only library mounts; Deluge only receives its download directory.
 
-O Jellyfin monta a biblioteca em modo somente leitura. Radarr e Sonarr são responsáveis por organizar os arquivos.
+For a shared data drive:
 
-Exemplo de configuração separando pastas por discos:
-    
-    DATA_ROOT=./data
-    DOWNLOADS_PATH=/mnt/torrents
-    MOVIES_PATH=/mnt/media/Filmes
-    TV_PATH=/mnt/media/Series
+```dotenv
+STORAGE_MODE=shared
+DATA_ROOT=/mnt/media-stack
+DOWNLOADS_PATH=
+MOVIES_PATH=
+TV_PATH=
+```
 
-O deploy cria os diretórios necessários e as subpastas `incomplete` e `complete` em DOWNLOADS_PATH. Não executa chown recursivo na biblioteca existente. Os diretórios devem ser distintos e não sobrepostos. No modo split a importação pode exigir cópia completa mesmo no mesmo filesystem. Para habilitar hardlinks, organize os arquivos em DATA_ROOT/downloads, DATA_ROOT/media/movies e DATA_ROOT/media/tv, confirme que todos estão no mesmo filesystem, deixe os caminhos individuais vazios e use STORAGE_MODE=shared ou auto. O modo shared requer Compose 2.24.4+; use split se precisar manter a versão anterior. A troca de topologia não altera os caminhos internos dos aplicativos.
+For independent disks:
 
-## VPN opcional
+```dotenv
+STORAGE_MODE=split
+DOWNLOADS_PATH=/mnt/downloads
+MOVIES_PATH=/mnt/movies
+TV_PATH=/mnt/tv
+```
 
-O modo padrão não exige credenciais de VPN. Para ativar posteriormente, configure no .env:
+The internal paths remain `/data/downloads`, `/data/media/movies` and `/data/media/tv`; Jellyfin reads `/media/movies` and `/media/tv`. The configured directories must not overlap. Existing custom disks require directory traversal permissions for PUID/PGID. The installer does not recursively change ownership of existing media or automatically move/deduplicate it.
 
-    VPN_ENABLED=true
-    VPN_SERVICE_PROVIDER=protonvpn
-    VPN_TYPE=wireguard
-    VPN_SERVER_COUNTRIES=Netherlands
-    WIREGUARD_PRIVATE_KEY=SUA_CHAVE
-    WIREGUARD_ADDRESSES=SEU_ENDERECO
+## Optional VPN
 
-Execute novamente:
+A VPN is **not required**. To route only Deluge through Gluetun, configure a supported provider in `.env`:
 
-    sudo bash ./deploy.sh
+```dotenv
+VPN_ENABLED=true
+VPN_SERVICE_PROVIDER=protonvpn
+VPN_TYPE=wireguard
+VPN_SERVER_COUNTRIES=Netherlands
+WIREGUARD_PRIVATE_KEY=your-provider-key
+WIREGUARD_ADDRESSES=your-provider-address
+```
 
-Somente o Deluge passa pelo Gluetun. Jellyfin, Seerr, Radarr, Sonarr e Prowlarr continuam fora do túnel. Quando a VPN estiver ativa, o bootstrap usa o serviço gluetun para a conexão do cliente de downloads.
+Replace the placeholders with credentials provided by your VPN service. For OpenVPN, use `VPN_TYPE=openvpn`, `OPENVPN_USER`, `OPENVPN_PASSWORD` and `OPENVPN_PROTOCOL` instead. See the [Gluetun documentation](https://github.com/qdm12/gluetun-wiki) for provider-specific requirements.
 
-Para voltar ao modo direto, altere VPN_ENABLED=false e execute o deploy novamente.
+Apply changes with `sudo bash ./deploy.sh`. To disable the VPN, set `VPN_ENABLED=false` and deploy again. Only Deluge shares Gluetun's network namespace; other services continue to use their normal network. Verify the actual egress and leak protection for your environment before relying on it.
 
-## Operação
+## Day-to-day operations
 
-Status:
+| Command | Purpose |
+| --- | --- |
+| `sudo bash scripts/compose.sh ps` | Check container status |
+| `sudo bash scripts/doctor.sh` | Inspect health, restart counts and disk usage |
+| `sudo bash scripts/compose.sh logs --tail=100 radarr` | Inspect service logs |
+| `sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap` | Reconcile application integrations |
+| `sudo bash update.sh` | Update images with a configuration snapshot |
+| `sudo bash scripts/lock-images.sh` | Resolve and save local image digest locks |
+| `sudo bash restore.sh backups/snapshot-...` | Restore a selected snapshot |
+| `sudo bash scripts/compose.sh stop` | Stop services without deleting configuration |
 
-    sudo bash ./scripts/compose.sh ps
+Use the Compose wrapper so the correct storage mode, VPN mode and local image lock are applied. If updating the repository itself, review merged changes first; for topology changes or newly added services, run the deploy script before relying on the image update workflow.
 
-Logs dos serviços:
+### Updates, backups and recovery
 
-    sudo bash ./scripts/compose.sh logs -f --tail=100
+`update.sh` records local image IDs, pulls replacement images before downtime, stops services and creates a checksummed snapshot of `config/` and `.env`. It then restarts the stack and runs the bootstrap. A failure after the snapshot triggers an attempted rollback using saved configuration and retained images.
 
-Atualizar imagens com backup das configurações e do ambiente:
+- Snapshots are private and contain sensitive credentials; keep them encrypted if copied off-host.
+- The media library, Git checkout and external service effects are **not** restored by this mechanism.
+- The Jellyfin cache is excluded. Keep a separate backup of valuable media.
+- Retain the local `jelly-stack-rollback/*` image tags needed for restoration. Do not indiscriminately prune Docker images.
+- Snapshots and rollback images currently require manual retention management.
+- Image locking is opt-in; without a lock, upstream image tags remain mutable. Renovate configuration is included for dependency PRs when the service is installed.
 
-    sudo bash ./update.sh
+## FAQ
 
-O update registra os IDs das imagens anteriores, baixa as imagens antes de interromper os serviços, gera um snapshot de config/ e .env com checksum, atualiza e reaplica o bootstrap. Se a atualização falhar depois do snapshot, tenta restaurar as configurações e imagens locais anteriores. Execute deploy primeiro para aplicar mudanças na topologia ou adicionar serviços novos. Requer Python 3 no host. O rollback não restaura o código Git nem a mídia, e não garante desfazer efeitos externos das aplicações. Os snapshots e tags locais jelly-stack-rollback são preservados até limpeza manual; acompanhe o espaço em disco e não execute prune se precisar deles.
+**Do I need a paid subscription?**  
+The stack does not require a VPN subscription for direct mode. External providers may have their own costs, accounts or licensing terms.
 
-Restauração manual (interrompe a stack e preserva a configuração substituída em backups/pre-restore.*):
+**Can I use Jelly Stack with an existing Jellyfin library?**  
+Yes, point the media paths at the existing library and review ownership and configuration first. Keep your persistent configuration and backups. Importing an existing installation is not a fully automated migration.
 
-    sudo bash ./restore.sh backups/snapshot-...
+**Why can't another device connect?**  
+The default bind address is loopback. Use SSH forwarding, a private network IP, or a properly secured proxy. Check the configured bind address and firewall.
 
-Para fixar imagens por digest, sem reiniciar containers:
+**Why are requests not starting downloads?**  
+Check the indexer configuration, supported categories, selected quality/language profiles, download client connectivity and available authorized releases. Review warnings from provisioning; optional indexer failures do not stop deployment.
 
-    sudo bash scripts/lock-images.sh
+**Why are media files taking up twice the space?**  
+Check whether Radarr/Sonarr use the shared data mount, whether the files reside on one filesystem, and whether the applications are configured to use hardlinks. Split mounts can require copies.
 
-Isso cria um lock local para o modo direto ou VPN atual. O wrapper aplica o lock automaticamente. Execute o script novamente para escolher novos digests; sem lock, os tags padrão continuam sendo usados. Renovate está configurado para sugerir pins e atualizações via PR quando instalado no repositório.
+**Is the stack fully configured for English media?**  
+The current automatic profiles prioritize Brazilian Portuguese. Select a suitable profile in Seerr and its connected Arr applications for English or another language.
 
-Diagnóstico sem imprimir credenciais:
+**Can I run it on Windows or macOS?**  
+The deployment scripts target Linux and require Linux-style permissions and host utilities. Native Windows and macOS deployments are not tested.
 
-    sudo bash scripts/doctor.sh
+## Testing and contributing
 
-Os healthchecks HTTP indicam disponibilidade dos serviços; não substituem testes completos de integração.
+The [CI workflow](.github/workflows/ci.yml) checks shell syntax, ShellCheck, environment validation, Python unit tests, direct/VPN and shared/split Compose rendering, and an isolated installation using real containers. It also exercises hardlinks, healthchecks, repeated provisioning, updates and restoration.
 
-## Instalações existentes
+A separate, manually triggered [VPN smoke test](.github/workflows/vpn-smoke.yml) requires repository secrets for WireGuard. It checks the gateway, shared namespace and egress IP; it is not a comprehensive kill-switch, IPv6 or DNS leak test.
 
-O bootstrap não apaga bancos nem duplica integrações. Radarr, Sonarr e Prowlarr recebem a autenticação definida em STACK_ADMIN_USERNAME e na senha específica (ou STACK_ADMIN_PASSWORD) no .env pela API de configuração de cada aplicativo, portanto o login desses três painéis será alinhado a esses valores. Jellyfin e Seerr não têm senhas existentes redefinidas: se o usuário/senha do .env não autenticar, o bootstrap interrompe a configuração. No Deluge, a senha padrão de fábrica (deluge) pode ser migrada para a senha do .env; uma senha personalizada é preservada e precisa ser alinhada manualmente. Faça backup dos diretórios config/ antes de atualizar uma instalação existente.
+```bash
+python3 tests/test_bootstrap.py
+python3 tests/test_deluge_init.py
+bash tests/test-env-validation.sh
+bash tests/test-env-generation.sh
+```
 
-**Atenção:** remover config/ apaga os bancos e as configurações dos aplicativos. Isso não é necessário em uma instalação nova e não deve ser usado como etapa de atualização.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines and [SECURITY.md](SECURITY.md) for reporting security concerns. Check [Issues](https://github.com/VitorMartinsAlves/jelly-stack/issues) for known problems and feature proposals.
 
-## CI e testes
+## Acknowledgments
 
-O GitHub Actions valida:
+Jelly Stack integrates the independently maintained projects listed above, together with Docker Compose and the LinuxServer container images. All product names belong to their respective projects. This is an independent integration project, not an official Jellyfin or Servarr distribution.
 
-- Sintaxe Bash e ShellCheck.
-- Validação do .env, incluindo o modo sem VPN.
-- Sintaxe e testes unitários dos inicializadores.
-- Renderização do Compose direto e com Gluetun.
-- Dependências de inicialização, autenticação, portas em loopback e volumes compartilhados.
+## License
 
-A CI valida a configuração e executa uma instalação isolada com containers reais, incluindo uma segunda execução do bootstrap para verificar idempotência. A integração do Internet Archive depende de a definição continuar disponível na versão instalada do Prowlarr.
+A project-level license has not yet been selected. The bundled applications have their own licenses. See GitHub's [licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) for the distinction between public source and open-source licensing.
 
-### Teste VPN real (opcional)
+---
 
-O workflow `VPN live smoke test` é manual e usa os secrets `JELLY_VPN_WIREGUARD_PRIVATE_KEY` e `JELLY_VPN_WIREGUARD_ADDRESSES`, além do provedor e países informados no disparo. Ele verifica a saúde do Gluetun, o namespace compartilhado e a diferença entre IP de saída direto e via túnel. Não é um teste exaustivo de kill switch, IPv6 ou DNS leaks; nenhuma credencial real é necessária no CI normal.
+<div align="center">
 
-No modo shared, o usuário/grupo PUID/PGID precisa atravessar DATA_ROOT e DATA_ROOT/media. O deploy cria novos diretórios-pai com acesso ao grupo e corrige permissões 0700 root:root somente nos pais padrão ./data e ./data/media legados. Para discos personalizados já existentes, ajuste a permissão de travessia pelo grupo/ACL sem aplicar chmod ou chown recursivo na biblioteca.
+**Build a media server you control.**
+
+If Jelly Stack helps your homelab, consider starring the repository and sharing feedback with the maintainer.
+
+[Back to top](#jelly-stack--self-hosted-jellyfin-media-server-with-docker-compose)
+
+</div>
