@@ -16,6 +16,15 @@ chmod 600 .env
 sudo bash ./deploy.sh
 ```
 
+Como alternativa, o assistente interativo em português permite escolher o cliente de downloads, o Bazarr e o painel local, além de definir os caminhos e gerar uma senha forte:
+
+```bash
+python3 scripts/setup.py --language pt-BR
+sudo bash ./deploy.sh
+```
+
+Use o assistente antes de criar o .env; ele não sobrescreve uma configuração existente. O painel opcional (porta 8780, somente leitura) permite alternar entre português e inglês.
+
 Confira PUID, PGID, TZ e DATA_ROOT no .env. Em instalação nova, CHANGE_ME gera senha forte automaticamente. Não restaure esse marcador em instalações existentes. Por padrão, os painéis ficam disponíveis apenas em 127.0.0.1: Jellyfin 8096, Seerr 5055, Radarr 7878, Sonarr 8989, Prowlarr 9696 e Deluge 8112. Use túnel SSH ou rede privada para acesso remoto.
 
 ## Armazenamento, idioma e operação

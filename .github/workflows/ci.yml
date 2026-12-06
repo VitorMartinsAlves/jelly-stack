@@ -47,6 +47,7 @@ jobs:
         run: |
           bash tests/test-env-validation.sh
           bash tests/test-env-generation.sh
+          python3 tests/test_setup.py
 
       - name: Render and validate direct Compose mode
         run: |
