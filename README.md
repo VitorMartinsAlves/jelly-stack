@@ -150,7 +150,7 @@ By default, the bootstrap creates Brazilian Portuguese 1080p and 4K profiles, in
 
 ## Optional add-ons
 
-Enable `BAZARR_ENABLED=true` for subtitle management, `QBITTORRENT_ENABLED=true` for an additional download client, or `DASHBOARD_ENABLED=true` for a local service launcher with HTTP readiness indicators. All three are off by default and bind to loopback. Deluge remains the automatically configured download client. See [optional add-on setup](docs/advanced.md#optional-add-ons) before enabling them.
+Enable `BAZARR_ENABLED=true` for subtitle management, `QBITTORRENT_ENABLED=true` for an additional download client, or `DASHBOARD_ENABLED=true` for a local service launcher with HTTP readiness indicators. All three are off by default and bind to loopback. Deluge remains the default; opt in to automatic qBittorrent and Bazarr setup using the installer or the documented settings. See [optional add-on setup](docs/advanced.md#optional-add-ons) before enabling them.
 
 ## Configuration
 

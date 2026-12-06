@@ -73,3 +73,17 @@ To schedule periodic checks yourself, use the root crontab, replacing the absolu
 ```
 
 The monitor cannot notify when the entire host is offline; use independent external uptime monitoring for that case. No cron entry is installed automatically.
+
+## Automatic optional-service setup and client selection
+
+For a new installation, the interactive wizard offers Deluge or qBittorrent and optional Bazarr. To opt in from an existing installation, set QBITTORRENT_ENABLED=true, QBITTORRENT_AUTO_CONFIGURE=true and DOWNLOAD_CLIENT=qbittorrent. For Bazarr, set BAZARR_ENABLED=true and BAZARR_AUTO_CONFIGURE=true. Fresh add-on configuration uses the shared password or the optional dedicated password; existing custom passwords are never reset. Set BAZARR_API_KEY to the existing key when adopting an existing Bazarr. The bootstrap connects Bazarr to local Arr services; providers and subtitle-language profiles still require your choices. qBittorrent uses admin, creates separate categories and configures its download paths. Switching disables the local Deluge integration without deleting jobs. DOWNLOAD_CLIENT=manual leaves existing Arr clients alone. Review active torrents before switching; this is not a torrent-state migration. Bazarr's native password storage uses MD5; use a separate strong random password and retain loopback access.
+
+## Scheduled configuration backup and encrypted remote copies
+
+`sudo bash scripts/backup.sh` creates a consistent configuration-only snapshot without downloading new images. It briefly stops running services and resumes them afterward. Media and container image archives are not included.
+
+Preview timers: `python3 scripts/schedule.py preview --notify --retention`. Install with sudo and action install instead of preview; use remove to remove the timers. Scheduling is opt-in and requires systemd. Default daily backup and five-minute health check; retention and external notifications are opt-in. For remote backups install Restic, initialize your own encrypted repository and provide RESTIC_REPOSITORY and RESTIC_PASSWORD_FILE in a root-only /etc/jelly-stack/restic.env; use --remote on timer installation. Keep the password file and offsite credentials separately. Remote snapshots include only configuration; local rollback tags are not portable. On a new host, restore to a staging directory, verify checksums, inspect paths and image availability, and migrate config/.env manually before deployment. Never restore a remote archive directly over live data.
+
+## Assisted media migration
+
+Run `python3 scripts/migrate.py --downloads /mnt/downloads --movies /mnt/movies --tv /mnt/tv` to preview the existing paths. Add --apply only on a fresh checkout to create a validated private .env without overwriting existing settings. No files are moved or copied. Review ownership, make independent backups and deploy. Third-party application databases and active torrent migration are not automated.

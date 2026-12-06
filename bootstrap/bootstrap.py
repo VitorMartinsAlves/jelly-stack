@@ -695,6 +695,14 @@ def main() -> None:
     elif DOWNLOAD_CLIENT == "deluge" and DELUGE_AUTO_CONFIGURE:
         ensure_download_client("radarr", radarr, DELUGE_PASSWORD)
         ensure_download_client("sonarr", sonarr, DELUGE_PASSWORD)
+        for api in (radarr, sonarr):
+            for item in arr_request(api, "/downloadclient"):
+                if (str(item.get("name", "")).startswith("qBittorrent (Jelly Stack)")
+                        and str(item.get("implementation", "")).casefold() == "qbittorrent"
+                        and item.get("enable")):
+                    disabled = copy.deepcopy(item)
+                    disabled["enable"] = False
+                    arr_request(api, f"/downloadclient/{item['id']}", "PUT", disabled)
     if os.environ.get("BAZARR_AUTO_CONFIGURE") == "true":
         configure_bazarr(BAZARR_PASSWORD, os.environ.get("BAZARR_API_KEY"), radarr_key, sonarr_key, wait_until)
     ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)

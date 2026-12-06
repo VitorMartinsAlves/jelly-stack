@@ -22,7 +22,7 @@ def qbit_hash(password):
 def create(path, content, uid, gid):
     if path.exists() or path.is_symlink():
         return False
-    if path.parent.is_symlink():
+    if any(parent.is_symlink() for parent in path.parents):
         raise ValueError("Refusing symlinked add-on configuration directory")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chown(path.parent, uid, gid)

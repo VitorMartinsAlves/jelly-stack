@@ -15,7 +15,7 @@ def main():
     for name, service in model["services"].items():
         container = service.get("container_name")
         if name == "bootstrap":
-            image_id = docker("image", "inspect", "--format", "{{.Id}}", service["image"])
+            image_id = docker("inspect", "--type", "container", "--format", "{{.Image}}", "jelly-deluge-init")
         else:
             # Refuse to fabricate a rollback for an uninstalled service.
             image_id = docker("inspect", "--type", "container", "--format", "{{.Image}}", container)

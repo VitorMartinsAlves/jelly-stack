@@ -21,7 +21,7 @@ def configure_bazarr(password, explicit_key, radarr_key, sonarr_key, wait_until)
     for app, port, key in (("radarr", 7878, radarr_key), ("sonarr", 8989, sonarr_key)):
         section = settings.get(app) or {}
         # Preserve external/custom connections; refuse silently overwriting them.
-        if section.get("apikey") and section.get("ip") not in (app, "127.0.0.1", ""):
+        if section.get("ip") not in (None, app, "127.0.0.1", ""):
             raise ApiError(f"Bazarr has an existing external {app} connection; configure it manually")
         values.update({f"settings-general-use_{app}": "true", f"settings-{app}-ip": app,
                        f"settings-{app}-port": str(port), f"settings-{app}-base_url": "/",
