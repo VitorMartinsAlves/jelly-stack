@@ -25,7 +25,7 @@ bash scripts/compose.sh --profile bootstrap config --format json > "$SNAPSHOT/co
 python3 scripts/snapshot-images.py "$SNAPSHOT/compose.json" "$STAMP" ||
   fail "Could not record previous images. Deploy new services before updating."
 # Pull bootstrap too; otherwise the mutable Python base may change during provisioning.
-bash scripts/compose.sh --profile bootstrap --parallel 1 pull
+python3 scripts/pull-images.py
 
 phase=backup
 recover() {

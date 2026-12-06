@@ -87,3 +87,7 @@ Preview timers: `python3 scripts/schedule.py preview --notify --retention`. Inst
 ## Assisted media migration
 
 Run `python3 scripts/migrate.py --downloads /mnt/downloads --movies /mnt/movies --tv /mnt/tv` to preview the existing paths. Add --apply only on a fresh checkout to create a validated private .env without overwriting existing settings. No files are moved or copied. Review ownership, make independent backups and deploy. Third-party application databases and active torrent migration are not automated.
+
+## Registry rate limits
+
+Deploy and update resolve unique image references and pull sequentially before starting or replacing services. Immutable digest references already present locally are reused; mutable references are always pulled. Transient network errors and registry rate limits (including retry-after responses) use bounded exponential backoff. A permanent error stops the operation rather than silently changing a pin. No image is replaced before the required pulls succeed.

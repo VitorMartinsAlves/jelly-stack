@@ -15,6 +15,7 @@ command -v flock >/dev/null 2>&1 || fail "flock not found. Install util-linux."
 exec 9>/run/lock/jelly-stack.lock
 flock -n 9 || fail "Another Jelly Stack operation is running."
 command -v docker >/dev/null 2>&1 || fail "Docker is not installed."
+command -v python3 >/dev/null 2>&1 || fail "Install Python 3."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin not found."
 
 # Habilita/inicia o Docker antes de testar a conexão com o daemon.
@@ -149,45 +150,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-pull_images_with_retry() {
-  local attempt=1 max_attempts=4 delay=5
-
-  while (( attempt <= max_attempts )); do
-    : >"$compose_stderr"
-
-    # Pull one image at a time to avoid saturating or overwhelming the registry.
-    if bash "$ROOT/scripts/compose.sh" --parallel 1 pull >/dev/null 2>"$compose_stderr"; then
-      return 0
-    fi
-
-    # Retry only errors that are normally transient at the registry/network layer.
-    if ! grep -Eiq \
-      'timeout awaiting response headers|i/o timeout|tls handshake timeout|context deadline exceeded|request canceled|connection reset by peer|unexpected eof|temporary failure in name resolution|no such host|connection refused|429 too many requests|502 bad gateway|503 service unavailable|504 gateway timeout' \
-      "$compose_stderr"; then
-      return 1
-    fi
-
-    if (( attempt >= max_attempts )); then
-      return 1
-    fi
-
-    printf 'WARNING: registry temporarily unavailable (attempt %d/%d). Retrying in %ds.\n' \
-      "$attempt" "$max_attempts" "$delay" >&2
-    sleep "$delay"
-    attempt=$((attempt + 1))
-    delay=$((delay * 2))
-  done
-
-  return 1
-}
-
-if ! pull_images_with_retry; then
+if ! python3 "$ROOT/scripts/pull-images.py" >/dev/null 2>"$compose_stderr"; then
   cat "$compose_stderr" >&2
   fail "Docker image pulls failed after retries."
 fi
 
 : >"$compose_stderr"
-if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null 2>"$compose_stderr"; then
+if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans --pull never >/dev/null 2>"$compose_stderr"; then
   cat "$compose_stderr" >&2
   printf '\n=== Deluge initializer diagnostics ===\n' >&2
   bash "$ROOT/scripts/compose.sh" ps --all >&2 || true
@@ -204,7 +173,7 @@ for service in radarr sonarr; do
   fi
 done
 
-if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps bootstrap \
+if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps --pull never bootstrap \
   >"$bootstrap_stdout" 2>"$bootstrap_stderr"; then
   cat "$bootstrap_stderr" >&2
   fail "Automatic configuration failed. See errors above."
