@@ -5,20 +5,25 @@ from __future__ import annotations
 
 import copy
 import http.cookiejar
-import json
 import os
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from stack_api import Api, ApiError, arr_request
+from stack_deluge import verify_deluge as provision_deluge
+from stack_profiles import ensure_radarr_language_profiles, ensure_sonarr_language_profiles
+
 
 USERNAME = os.environ.get("STACK_ADMIN_USERNAME", "admin")
 PASSWORD = os.environ["STACK_ADMIN_PASSWORD"]
+RADARR_PASSWORD = os.environ.get("RADARR_ADMIN_PASSWORD") or PASSWORD
+SONARR_PASSWORD = os.environ.get("SONARR_ADMIN_PASSWORD") or PASSWORD
+PROWLARR_PASSWORD = os.environ.get("PROWLARR_ADMIN_PASSWORD") or PASSWORD
+DELUGE_PASSWORD = os.environ.get("DELUGE_ADMIN_PASSWORD") or PASSWORD
 SEERR_ADMIN_EMAIL = os.environ.get("SEERR_ADMIN_EMAIL", "admin@localhost")
 TIMEOUT = max(60, int(os.environ.get("BOOTSTRAP_TIMEOUT", "600")))
 BOOTSTRAP_DEADLINE = time.monotonic() + TIMEOUT
@@ -30,59 +35,6 @@ SERVICES = {
     "sonarr": ("http://sonarr:8989", "sonarr", 8989, "/api/v3"),
     "prowlarr": ("http://prowlarr:9696", "prowlarr", 9696, "/api/v1"),
 }
-
-
-class ApiError(RuntimeError):
-    pass
-
-
-class Api:
-    def __init__(self, base: str, cookie_jar: http.cookiejar.CookieJar | None = None):
-        self.base = base.rstrip("/")
-        # All endpoints are internal Docker services; never inherit host proxies.
-        handlers: list[Any] = [urllib.request.ProxyHandler({})]
-        if cookie_jar is not None:
-            handlers.append(urllib.request.HTTPCookieProcessor(cookie_jar))
-        self.opener = urllib.request.build_opener(*handlers)
-
-    def request(
-        self,
-        path: str,
-        method: str = "GET",
-        data: Any | None = None,
-        headers: dict[str, str] | None = None,
-        params: list[tuple[str, str]] | None = None,
-    ) -> Any:
-        url = self.base + path
-        if params:
-            url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
-        request_headers = {"Accept": "application/json"}
-        request_headers.update(headers or {})
-        payload = None
-        if data is not None:
-            payload = json.dumps(data).encode("utf-8")
-            request_headers.setdefault("Content-Type", "application/json")
-        request = urllib.request.Request(
-            url, data=payload, headers=request_headers, method=method
-        )
-        try:
-            with self.opener.open(request, timeout=15) as response:
-                raw = response.read()
-                if not raw:
-                    return None
-                content_type = response.headers.get("Content-Type", "")
-                if "json" in content_type.lower() or raw.lstrip()[:1] in (b"{", b"["):
-                    try:
-                        return json.loads(raw.decode("utf-8"))
-                    except (ValueError, UnicodeError):
-                        raise ApiError(f"{method} {path} returned invalid JSON") from None
-                return raw.decode("utf-8", errors="replace")
-        except urllib.error.HTTPError as error:
-            # Do not echo response bodies: upstream errors can contain API keys or credentials.
-            error.close()
-            raise ApiError(f"{method} {path} returned HTTP {error.code}") from None
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
-            raise ApiError(f"{method} {path} could not connect: {error}") from None
 
 
 def wait_until(label: str, callback, timeout: int = TIMEOUT):
@@ -120,11 +72,7 @@ def arr_api(service: str, api_key: str) -> Api:
     return api
 
 
-def arr_request(api: Api, path: str, method: str = "GET", data: Any | None = None):
-    return api.request(path, method, data, getattr(api, "headers", {}))
-
-
-def ensure_app_credentials(api: Api) -> None:
+def ensure_app_credentials(api: Api, password: str = PASSWORD) -> None:
     """Synchronize the UI account through the supported host-config API."""
     resource = arr_request(api, "/config/host")
     if not isinstance(resource, dict):
@@ -134,202 +82,13 @@ def ensure_app_credentials(api: Api) -> None:
     payload.update(
         {
             "username": USERNAME,
-            "password": PASSWORD,
-            "passwordConfirmation": PASSWORD,
+            "password": password,
+            "passwordConfirmation": password,
             "authenticationMethod": "Forms",
             "authenticationRequired": "Enabled",
         }
     )
     arr_request(api, "/config/host/1", "PUT", payload)
-
-
-def _filter_quality_items(items: list[dict], max_resolution: int) -> tuple[list[dict], list[tuple[int, int]]]:
-    filtered: list[dict] = []
-    allowed: list[tuple[int, int]] = []
-    for item in items:
-        cloned = copy.deepcopy(item)
-        quality = cloned.get("quality")
-        if isinstance(quality, dict):
-            resolution = int(quality.get("resolution") or 0)
-            enabled = 0 < resolution <= max_resolution
-            cloned["allowed"] = enabled
-            if enabled:
-                allowed.append((resolution, int(quality.get("id") or cloned.get("id") or 0)))
-        elif isinstance(cloned.get("items"), list):
-            children, child_allowed = _filter_quality_items(
-                cloned["items"], max_resolution
-            )
-            cloned["items"] = children
-            cloned["allowed"] = bool(child_allowed)
-            allowed.extend(child_allowed)
-        filtered.append(cloned)
-    return filtered, allowed
-
-
-def ensure_radarr_language_profiles(api: Api) -> None:
-    """Create non-destructive Portuguese-BR profiles for 1080p and 4K."""
-    profiles = arr_request(api, "/qualityprofile")
-    if not profiles:
-        raise ApiError("Radarr has no quality profiles to use as templates")
-
-    existing_names = {
-        str(profile.get("name", "")).casefold() for profile in profiles
-    }
-    template = next(
-        (profile for profile in profiles if "1080" in str(profile.get("name", ""))),
-        profiles[0],
-    )
-
-    for max_resolution, suffix in ((1080, "1080p"), (2160, "4K")):
-        name = f"Português (Brasil) - {suffix}"
-        if name.casefold() in existing_names:
-            continue
-
-        items, allowed = _filter_quality_items(
-            template.get("items") or [], max_resolution
-        )
-        if not allowed:
-            continue
-        profile = copy.deepcopy(template)
-        profile.pop("id", None)
-        profile["name"] = name
-        profile["language"] = {"id": 30, "name": "Portuguese (Brazil)"}
-        profile["items"] = items
-        profile["cutoff"] = max(allowed)[1]
-        arr_request(api, "/qualityprofile", "POST", profile)
-        existing_names.add(name.casefold())
-
-
-
-def ensure_sonarr_language_profiles(api: Api) -> None:
-    """Create Portuguese quality profiles using Sonarr v4 Custom Formats."""
-    profiles = arr_request(api, "/qualityprofile")
-    if not profiles:
-        raise ApiError("Sonarr has no quality profiles to use as templates")
-
-    custom_format_name = "Jelly Stack - Portuguese Audio"
-    custom_formats = arr_request(api, "/customformat")
-    custom_format = next(
-        (
-            item for item in custom_formats
-            if str(item.get("name", "")).casefold() == custom_format_name.casefold()
-        ),
-        None,
-    )
-
-    if custom_format is None:
-        # Sonarr requires specification fields in the full schema format
-        # (a list of Field resources), not a simplified {"value": ...} object.
-        specification_schemas = arr_request(api, "/customformat/schema")
-        language_schema = next(
-            (
-                item for item in specification_schemas
-                if str(item.get("implementation", "")).casefold()
-                == "languagespecification"
-            ),
-            None,
-        )
-        if not isinstance(language_schema, dict):
-            raise ApiError("Sonarr does not expose the Language Custom Format schema")
-
-        specifications = []
-        for language_id, language_name in (
-            (18, "Portuguese"),
-            (33, "Portuguese (Brazil)"),
-        ):
-            specification = copy.deepcopy(language_schema)
-            specification["name"] = language_name
-            specification["negate"] = False
-            specification["required"] = False
-            fields = specification.get("fields")
-            if not isinstance(fields, list):
-                raise ApiError("Sonarr Language Custom Format schema has invalid fields")
-            value_field = next(
-                (field for field in fields if field.get("name") == "value"),
-                None,
-            )
-            if value_field is None:
-                raise ApiError("Sonarr Language Custom Format schema has no value field")
-            value_field["value"] = language_id
-            specifications.append(specification)
-
-        custom_format = arr_request(
-            api,
-            "/customformat",
-            "POST",
-            {
-                "id": 0,
-                "name": custom_format_name,
-                "includeCustomFormatWhenRenaming": False,
-                "specifications": specifications,
-            },
-        )
-        if not isinstance(custom_format, dict) or not custom_format.get("id"):
-            custom_formats = arr_request(api, "/customformat")
-            custom_format = next(
-                (
-                    item for item in custom_formats
-                    if str(item.get("name", "")).casefold() == custom_format_name.casefold()
-                ),
-                None,
-            )
-
-    if not isinstance(custom_format, dict) or not custom_format.get("id"):
-        raise ApiError("Sonarr could not create or find its Portuguese Custom Format")
-
-    custom_format_id = int(custom_format["id"])
-    existing_names = {
-        str(profile.get("name", "")).casefold() for profile in profiles
-    }
-    template = next(
-        (profile for profile in profiles if "1080" in str(profile.get("name", ""))),
-        profiles[0],
-    )
-
-    for max_resolution, suffix in ((1080, "1080p"), (2160, "4K")):
-        name = f"Português (Brasil) - {suffix}"
-        if name.casefold() in existing_names:
-            continue
-
-        items, allowed = _filter_quality_items(
-            template.get("items") or [], max_resolution
-        )
-        if not allowed:
-            continue
-
-        profile = copy.deepcopy(template)
-        profile.pop("id", None)
-        profile["name"] = name
-        profile["items"] = items
-        format_items = copy.deepcopy(profile.get("formatItems") or [])
-        portuguese_item = next(
-            (
-                item for item in format_items
-                if int(item.get("format") or 0) == custom_format_id
-            ),
-            None,
-        )
-        if portuguese_item is None:
-            format_items.append(
-                {
-                    "format": custom_format_id,
-                    "name": custom_format_name,
-                    "score": 100,
-                }
-            )
-        else:
-            portuguese_item["name"] = custom_format_name
-            portuguese_item["score"] = 100
-
-        profile["formatItems"] = format_items
-        profile["minFormatScore"] = 100
-        profile["cutoffFormatScore"] = 100
-        profile["minUpgradeFormatScore"] = max(
-            1, int(profile.get("minUpgradeFormatScore") or 0)
-        )
-        profile["cutoff"] = max(allowed)[1]
-        arr_request(api, "/qualityprofile", "POST", profile)
-        existing_names.add(name.casefold())
 
 
 def preferred_profile(response: dict, name: str) -> dict:
@@ -543,7 +302,7 @@ def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sona
             "prowlarrUrl": "http://prowlarr:9696",
             "apiKey": key,
             "authUsername": USERNAME,
-            "authPassword": PASSWORD,
+            "authPassword": RADARR_PASSWORD if implementation == "Radarr" else SONARR_PASSWORD,
         }
         required = {
             "baseUrl", "prowlarrUrl", "apiKey",
@@ -847,131 +606,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
 
 
 def verify_deluge(password: str) -> None:
-    jar = http.cookiejar.CookieJar()
-    api = Api(f"http://{DELUGE_HOST}:8112", jar)
-    request_id = 1
-
-    def login(candidate: str) -> bool:
-        result = api.request(
-            "/json",
-            "POST",
-            {"method": "auth.login", "params": [candidate], "id": 1},
-            {"X-Requested-With": "XMLHttpRequest"},
-        )
-        return isinstance(result, dict) and result.get("result") is True
-
-    def rpc(method: str, params: list[Any] | None = None) -> Any:
-        nonlocal request_id
-        request_id += 1
-        response = api.request(
-            "/json",
-            "POST",
-            {
-                "method": method,
-                "params": params or [],
-                "id": request_id,
-            },
-            {"X-Requested-With": "XMLHttpRequest"},
-        )
-        error = response.get("error") if isinstance(response, dict) else None
-        if error:
-            detail = (
-                str(error.get("message") or f"error code {error.get('code', 'unknown')}")
-                if isinstance(error, dict)
-                else "unknown RPC error"
-            )
-            raise ApiError(f"Deluge RPC method {method} failed: {detail[:200]}")
-        if not isinstance(response, dict):
-            raise ApiError(f"Deluge RPC method {method} returned an invalid response")
-        return response.get("result")
-
-    def ensure_daemon_connected() -> None:
-        if rpc("web.connected") is True:
-            return
-
-        hosts = rpc("web.get_hosts")
-        if not isinstance(hosts, list) or not hosts:
-            raise ApiError("Deluge WebUI has no configured daemon hosts")
-
-        local_host = next(
-            (
-                host for host in hosts
-                if isinstance(host, (list, tuple))
-                and len(host) >= 3
-                and str(host[1]).strip("[]").casefold()
-                in {"127.0.0.1", "localhost", "::1"}
-                and int(host[2]) == 58846
-            ),
-            None,
-        )
-        if local_host is None or not local_host[0]:
-            raise ApiError(
-                "Deluge WebUI has no local daemon host at 127.0.0.1:58846"
-            )
-
-        methods = rpc("web.connect", [str(local_host[0])])
-        if not isinstance(methods, list) or not methods:
-            raise ApiError("Deluge WebUI could not connect to its local daemon")
-        if rpc("web.connected") is not True:
-            raise ApiError("Deluge WebUI did not remain connected to its daemon")
-
-    def ensure_download_labels() -> None:
-        ensure_daemon_connected()
-
-        def label_plugin_enabled() -> bool | None:
-            plugins = rpc("core.get_enabled_plugins")
-            if not isinstance(plugins, list):
-                raise ApiError("Deluge did not return its enabled plugins")
-            return True if any(str(plugin).casefold() == "label" for plugin in plugins) else None
-
-        if label_plugin_enabled() is None:
-            rpc("core.enable_plugin", ["Label"])
-            wait_until(
-                "Deluge Label plugin",
-                label_plugin_enabled,
-                timeout=60,
-            )
-
-        labels = wait_until(
-            "Deluge Label plugin API",
-            lambda: rpc("label.get_labels"),
-            timeout=60,
-        )
-        if not isinstance(labels, list):
-            raise ApiError("Deluge did not return its labels")
-
-        existing = {str(label).casefold() for label in labels}
-        for label in ("radarr", "tv-sonarr"):
-            if label not in existing:
-                # Deluge's Label plugin rejects label.set_torrent for unknown labels.
-                rpc("label.add", [label])
-                existing.add(label)
-
-    if login(password):
-        ensure_download_labels()
-        return
-
-    # Migrate only Deluge's documented first-run password. Any custom password
-    # is preserved and must be aligned by the operator instead of being reset.
-    if login("deluge"):
-        changed = api.request(
-            "/json",
-            "POST",
-            {
-                "method": "auth.change_password",
-                "params": ["deluge", password],
-                "id": 2,
-            },
-            {"X-Requested-With": "XMLHttpRequest"},
-        )
-        if isinstance(changed, dict) and changed.get("result") is True and login(password):
-            ensure_download_labels()
-            return
-
-    raise ApiError(
-        "Deluge WebUI password does not match STACK_ADMIN_PASSWORD "
-        "and is not the untouched default password"
-    )
+    provision_deluge(password, DELUGE_HOST, Api, wait_until)
 
 
 def main() -> None:
@@ -991,17 +626,17 @@ def main() -> None:
 
     # The AUTH__USERNAME/PASSWORD environment keys are not supported by
     # these apps. Their account is configured using the authenticated host API.
-    ensure_app_credentials(radarr)
-    ensure_app_credentials(sonarr)
-    ensure_app_credentials(prowlarr)
+    ensure_app_credentials(radarr, RADARR_PASSWORD)
+    ensure_app_credentials(sonarr, SONARR_PASSWORD)
+    ensure_app_credentials(prowlarr, PROWLARR_PASSWORD)
 
     ensure_root_folder(radarr, "/data/media/movies")
     ensure_root_folder(sonarr, "/data/media/tv")
     ensure_radarr_language_profiles(radarr)
     ensure_sonarr_language_profiles(sonarr)
-    wait_until("Deluge WebUI and download labels", lambda: verify_deluge(PASSWORD) or True)
-    ensure_download_client("radarr", radarr, PASSWORD)
-    ensure_download_client("sonarr", sonarr, PASSWORD)
+    wait_until("Deluge WebUI and download labels", lambda: verify_deluge(DELUGE_PASSWORD) or True)
+    ensure_download_client("radarr", radarr, DELUGE_PASSWORD)
+    ensure_download_client("sonarr", sonarr, DELUGE_PASSWORD)
     ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)
     ensure_internet_archive_indexer(prowlarr)
     active_indexers = [
@@ -1025,11 +660,11 @@ def main() -> None:
     # Output is intentionally restricted to the credentials summary. Never log
     # API keys, tokens, request payloads, or service response bodies here.
     print(f"Jellyfin: {USERNAME} / {PASSWORD}")
-    print(f"Radarr: {USERNAME} / {PASSWORD}")
-    print(f"Sonarr: {USERNAME} / {PASSWORD}")
-    print(f"Prowlarr: {USERNAME} / {PASSWORD}")
+    print(f"Radarr: {USERNAME} / {RADARR_PASSWORD}")
+    print(f"Sonarr: {USERNAME} / {SONARR_PASSWORD}")
+    print(f"Prowlarr: {USERNAME} / {PROWLARR_PASSWORD}")
     print(f"Seerr: {USERNAME} / {PASSWORD} (conta Jellyfin)")
-    print(f"Deluge: admin / {PASSWORD}")
+    print(f"Deluge: admin / {DELUGE_PASSWORD}")
 
 
 if __name__ == "__main__":

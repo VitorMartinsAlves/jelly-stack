@@ -122,6 +122,11 @@ esac
 stack_username="${stack_username:-admin}"
 [[ -n "$stack_username" && "$stack_username" != *[[:space:]]* ]] || fail "STACK_ADMIN_USERNAME deve ser um nome sem espaços."
 [[ -n "$stack_password" && "$stack_password" != "CHANGE_ME" && ${#stack_password} -ge 10 ]] || fail "STACK_ADMIN_PASSWORD deve conter pelo menos 10 caracteres e não pode ser CHANGE_ME."
+for key in RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD DELUGE_ADMIN_PASSWORD; do
+  value="$(read_env "$key")"
+  [[ -z "$value" || ( "$value" != CHANGE_ME && "${#value}" -ge 10 ) ]] ||
+    fail "$key deve ficar vazia ou ter pelo menos 10 caracteres."
+done
 bootstrap_timeout="${bootstrap_timeout:-600}"
 if [[ ! "$bootstrap_timeout" =~ ^[1-9][0-9]{1,3}$ ]] ||
    (( 10#$bootstrap_timeout < 60 || 10#$bootstrap_timeout > 3600 )); then

@@ -24,6 +24,8 @@ O bootstrap cria no Radarr os perfis **Português (Brasil) - 1080p** e **Portugu
 
 O usuário administrativo inicial é `admin`. Na primeira execução, se `STACK_ADMIN_PASSWORD=CHANGE_ME` e ainda não houver arquivos de configuração persistentes, o deploy gera uma senha aleatória forte, grava-a no `.env` e a apresenta no resumo final das credenciais. A senha permanece no arquivo para as próximas execuções. Também é possível definir sua própria senha com pelo menos 10 caracteres.
 
+Senhas independentes podem ser definidas em RADARR_ADMIN_PASSWORD, SONARR_ADMIN_PASSWORD, PROWLARR_ADMIN_PASSWORD e DELUGE_ADMIN_PASSWORD; valores vazios preservam a senha compartilhada. O bootstrap atualiza o login dos serviços Arr e as credenciais das integrações. Para rotacionar Deluge já configurado, altere primeiro sua senha pela interface e depois o .env; para Jellyfin/Seerr, altere a conta Jellyfin e STACK_ADMIN_PASSWORD em conjunto. Não há reset automático de senhas personalizadas.
+
 O Deluge WebUI usa a conta interna `admin`; sua API de autenticação recebe somente a senha. O Seerr autentica usando a conta Jellyfin, portanto não cria uma senha independente. O e-mail do proprietário começa como `admin@localhost`; substitua `SEERR_ADMIN_EMAIL` por um endereço real caso use notificações por e-mail.
 
 Em instalações existentes, não restaure o marcador `CHANGE_ME`: escolha uma senha que corresponda às credenciais já configuradas. O script não gera outra senha quando encontra arquivos persistentes, para evitar divergência com contas existentes.
@@ -177,7 +179,7 @@ Os healthchecks HTTP indicam disponibilidade dos serviços; não substituem test
 
 ## Instalações existentes
 
-O bootstrap não apaga bancos nem duplica integrações. Radarr, Sonarr e Prowlarr recebem a autenticação definida em STACK_ADMIN_USERNAME e STACK_ADMIN_PASSWORD no .env pela API de configuração de cada aplicativo, portanto o login desses três painéis será alinhado a esses valores. Jellyfin e Seerr não têm senhas existentes redefinidas: se o usuário/senha do .env não autenticar, o bootstrap interrompe a configuração. No Deluge, a senha padrão de fábrica (deluge) pode ser migrada para a senha do .env; uma senha personalizada é preservada e precisa ser alinhada manualmente. Faça backup dos diretórios config/ antes de atualizar uma instalação existente.
+O bootstrap não apaga bancos nem duplica integrações. Radarr, Sonarr e Prowlarr recebem a autenticação definida em STACK_ADMIN_USERNAME e na senha específica (ou STACK_ADMIN_PASSWORD) no .env pela API de configuração de cada aplicativo, portanto o login desses três painéis será alinhado a esses valores. Jellyfin e Seerr não têm senhas existentes redefinidas: se o usuário/senha do .env não autenticar, o bootstrap interrompe a configuração. No Deluge, a senha padrão de fábrica (deluge) pode ser migrada para a senha do .env; uma senha personalizada é preservada e precisa ser alinhada manualmente. Faça backup dos diretórios config/ antes de atualizar uma instalação existente.
 
 **Atenção:** remover config/ apaga os bancos e as configurações dos aplicativos. Isso não é necessário em uma instalação nova e não deve ser usado como etapa de atualização.
 

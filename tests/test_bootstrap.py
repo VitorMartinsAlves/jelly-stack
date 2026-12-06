@@ -4,11 +4,13 @@
 import copy
 import importlib.util
 import os
+import sys
 import unittest
 from pathlib import Path
 
 os.environ.setdefault("STACK_ADMIN_PASSWORD", "unit-test-password")
 MODULE_PATH = Path(__file__).resolve().parents[1] / "bootstrap" / "bootstrap.py"
+sys.path.insert(0, str(MODULE_PATH.parent))
 SPEC = importlib.util.spec_from_file_location("jelly_bootstrap", MODULE_PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader
@@ -67,6 +69,12 @@ class AppCredentialProvisioningTests(unittest.TestCase):
         self.assertEqual(payload["authenticationRequired"], "Enabled")
         self.assertEqual(payload["apiKey"], "api-key")
         self.assertEqual(payload["branch"], "master")
+
+    def test_accepts_independent_service_password(self):
+        fake = self.FakeApi()
+        MODULE.ensure_app_credentials(fake, "isolated-service-password")
+        self.assertEqual(fake.calls[-1][2]["password"], "isolated-service-password")
+        self.assertEqual(fake.calls[-1][2]["passwordConfirmation"], "isolated-service-password")
 
     def test_rejects_invalid_host_config_response(self):
         class InvalidApi:
