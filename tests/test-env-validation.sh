@@ -194,6 +194,7 @@ expect_fail "variável de controle do Compose no .env" "$TMP_DIR/compose-overrid
 mkdir -p "$TMP_DIR/wrapper/scripts" "$TMP_DIR/bin"
 cp "$ROOT/scripts/compose.sh" "$VALIDATOR" "$TMP_DIR/wrapper/scripts/"
 write_direct_env "$TMP_DIR/wrapper/.env"
+printf 'STORAGE_MODE=split\n' >> "$TMP_DIR/wrapper/.env"
 cat > "$TMP_DIR/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 set -eu
@@ -202,5 +203,28 @@ EOF
 chmod +x "$TMP_DIR/bin/docker"
 PATH="$TMP_DIR/bin:$PATH" DOWNLOADS_PATH=/wrong MOVIES_PATH=/wrong TV_PATH=/wrong COMPOSE_ENV_FILES=/wrong \
   bash "$TMP_DIR/wrapper/scripts/compose.sh" config -q
+
+write_direct_env "$TMP_DIR/shared.env"
+printf 'STORAGE_MODE=shared\n' >> "$TMP_DIR/shared.env"
+expect_pass "mount compartilhado com caminhos padrão" "$TMP_DIR/shared.env"
+printf 'MOVIES_PATH=/mnt/other\n' >> "$TMP_DIR/shared.env"
+expect_fail "shared com override individual" "$TMP_DIR/shared.env"
+write_direct_env "$TMP_DIR/invalid-storage.env"
+printf 'STORAGE_MODE=invalid\n' >> "$TMP_DIR/invalid-storage.env"
+expect_fail "modo de storage desconhecido" "$TMP_DIR/invalid-storage.env"
+write_direct_env "$TMP_DIR/unsafe-shared.env"
+sed -i 's|^DATA_ROOT=.*|DATA_ROOT=.|' "$TMP_DIR/unsafe-shared.env"
+expect_fail "shared expõe raiz do repositório" "$TMP_DIR/unsafe-shared.env"
+mkdir -p "$TMP_DIR/symlink-root" "$TMP_DIR/outside"
+ln -s "$TMP_DIR/outside" "$TMP_DIR/symlink-root/downloads"
+write_direct_env "$TMP_DIR/symlink.env"
+sed -i 's|^DATA_ROOT=.*|DATA_ROOT=./symlink-root|' "$TMP_DIR/symlink.env"
+expect_fail "shared não segue link para fora da raiz" "$TMP_DIR/symlink.env"
+
+write_direct_env "$TMP_DIR/service-password.env"
+printf 'RADARR_ADMIN_PASSWORD=isolated-password-123\nDELUGE_ADMIN_PASSWORD=\n' >> "$TMP_DIR/service-password.env"
+expect_pass "senhas individuais opcionais" "$TMP_DIR/service-password.env"
+printf 'SONARR_ADMIN_PASSWORD=short\n' >> "$TMP_DIR/service-password.env"
+expect_fail "senha individual curta" "$TMP_DIR/service-password.env"
 
 printf 'Todos os testes de validação de ambiente passaram.\n'

@@ -24,6 +24,8 @@ O bootstrap cria no Radarr os perfis **Português (Brasil) - 1080p** e **Portugu
 
 O usuário administrativo inicial é `admin`. Na primeira execução, se `STACK_ADMIN_PASSWORD=CHANGE_ME` e ainda não houver arquivos de configuração persistentes, o deploy gera uma senha aleatória forte, grava-a no `.env` e a apresenta no resumo final das credenciais. A senha permanece no arquivo para as próximas execuções. Também é possível definir sua própria senha com pelo menos 10 caracteres.
 
+Senhas independentes podem ser definidas em RADARR_ADMIN_PASSWORD, SONARR_ADMIN_PASSWORD, PROWLARR_ADMIN_PASSWORD e DELUGE_ADMIN_PASSWORD; valores vazios preservam a senha compartilhada. O bootstrap atualiza o login dos serviços Arr e as credenciais das integrações. Para rotacionar Deluge já configurado, altere primeiro sua senha pela interface e depois o .env; para Jellyfin/Seerr, altere a conta Jellyfin e STACK_ADMIN_PASSWORD em conjunto. Não há reset automático de senhas personalizadas.
+
 O Deluge WebUI usa a conta interna `admin`; sua API de autenticação recebe somente a senha. O Seerr autentica usando a conta Jellyfin, portanto não cria uma senha independente. O e-mail do proprietário começa como `admin@localhost`; substitua `SEERR_ADMIN_EMAIL` por um endereço real caso use notificações por e-mail.
 
 Em instalações existentes, não restaure o marcador `CHANGE_ME`: escolha uma senha que corresponda às credenciais já configuradas. O script não gera outra senha quando encontra arquivos persistentes, para evitar divergência com contas existentes.
@@ -93,7 +95,7 @@ Não use WEB_BIND_IP=0.0.0.0 sem firewall e proxy HTTPS. Nunca exponha a WebUI d
 
 ## Downloads e biblioteca
 
-Os caminhos do host são configuráveis individualmente no .env. Dentro dos containers, os caminhos permanecem estáveis: downloads em `/data/downloads`, filmes em `/data/media/movies`, séries em `/data/media/tv`, e Jellyfin em `/media/movies` e `/media/tv`. Se um campo estiver vazio, usa o padrão baseado em DATA_ROOT. Mantenha as pastas no mesmo filesystem quando possível, mas os bind mounts separados do Radarr/Sonarr podem impedir hardlinks mesmo nesse caso. Importações podem copiar os arquivos; um mount único de dados é necessário para garantir a topologia adequada a hardlinks.
+Os caminhos do host são configuráveis individualmente no .env. Dentro dos containers, os caminhos permanecem estáveis: downloads em `/data/downloads`, filmes em `/data/media/movies`, séries em `/data/media/tv`, e Jellyfin em `/media/movies` e `/media/tv`. Se um campo estiver vazio, usa o padrão baseado em DATA_ROOT. Com `STORAGE_MODE=auto` (padrão) e os três caminhos individuais vazios, Radarr/Sonarr recebem um único bind mount de DATA_ROOT em /data. Isso permite hardlinks quando downloads e biblioteca realmente estão no mesmo filesystem e as permissões permitem. Caminhos individuais explícitos mantêm o modo split e a compatibilidade com discos separados. Não há movimentação automática de mídia nem deduplicação retroativa.
 
     data/
     ├── downloads/
@@ -122,7 +124,7 @@ Exemplo de configuração separando pastas por discos:
     MOVIES_PATH=/mnt/media/Filmes
     TV_PATH=/mnt/media/Series
 
-O deploy cria os diretórios necessários e as subpastas `incomplete` e `complete` em DOWNLOADS_PATH. Não executa chown recursivo na biblioteca existente. Os diretórios devem ser distintos e não sobrepostos. Com os mounts separados atuais, a importação pode exigir cópia completa mesmo no mesmo filesystem.
+O deploy cria os diretórios necessários e as subpastas `incomplete` e `complete` em DOWNLOADS_PATH. Não executa chown recursivo na biblioteca existente. Os diretórios devem ser distintos e não sobrepostos. No modo split a importação pode exigir cópia completa mesmo no mesmo filesystem. Para habilitar hardlinks, organize os arquivos em DATA_ROOT/downloads, DATA_ROOT/media/movies e DATA_ROOT/media/tv, confirme que todos estão no mesmo filesystem, deixe os caminhos individuais vazios e use STORAGE_MODE=shared ou auto. O modo shared requer Compose 2.24.4+; use split se precisar manter a versão anterior. A troca de topologia não altera os caminhos internos dos aplicativos.
 
 ## VPN opcional
 
@@ -157,11 +159,27 @@ Atualizar imagens com backup das configurações e do ambiente:
 
     sudo bash ./update.sh
 
-O update baixa as imagens antes de interromper os serviços, faz backup de config/ e .env, atualiza os containers e reaplica as integrações automáticas. O backup não é um rollback automático. Backups com mais de 21 dias são removidos. A pasta de mídia em DATA_ROOT não é copiada; mantenha um backup separado dos arquivos.
+O update registra os IDs das imagens anteriores, baixa as imagens antes de interromper os serviços, gera um snapshot de config/ e .env com checksum, atualiza e reaplica o bootstrap. Se a atualização falhar depois do snapshot, tenta restaurar as configurações e imagens locais anteriores. Execute deploy primeiro para aplicar mudanças na topologia ou adicionar serviços novos. Requer Python 3 no host. O rollback não restaura o código Git nem a mídia, e não garante desfazer efeitos externos das aplicações. Os snapshots e tags locais jelly-stack-rollback são preservados até limpeza manual; acompanhe o espaço em disco e não execute prune se precisar deles.
+
+Restauração manual (interrompe a stack e preserva a configuração substituída em backups/pre-restore.*):
+
+    sudo bash ./restore.sh backups/snapshot-...
+
+Para fixar imagens por digest, sem reiniciar containers:
+
+    sudo bash scripts/lock-images.sh
+
+Isso cria um lock local para o modo direto ou VPN atual. O wrapper aplica o lock automaticamente. Execute o script novamente para escolher novos digests; sem lock, os tags padrão continuam sendo usados. Renovate está configurado para sugerir pins e atualizações via PR quando instalado no repositório.
+
+Diagnóstico sem imprimir credenciais:
+
+    sudo bash scripts/doctor.sh
+
+Os healthchecks HTTP indicam disponibilidade dos serviços; não substituem testes completos de integração.
 
 ## Instalações existentes
 
-O bootstrap não apaga bancos nem duplica integrações. Radarr, Sonarr e Prowlarr recebem a autenticação definida em STACK_ADMIN_USERNAME e STACK_ADMIN_PASSWORD no .env pela API de configuração de cada aplicativo, portanto o login desses três painéis será alinhado a esses valores. Jellyfin e Seerr não têm senhas existentes redefinidas: se o usuário/senha do .env não autenticar, o bootstrap interrompe a configuração. No Deluge, a senha padrão de fábrica (deluge) pode ser migrada para a senha do .env; uma senha personalizada é preservada e precisa ser alinhada manualmente. Faça backup dos diretórios config/ antes de atualizar uma instalação existente.
+O bootstrap não apaga bancos nem duplica integrações. Radarr, Sonarr e Prowlarr recebem a autenticação definida em STACK_ADMIN_USERNAME e na senha específica (ou STACK_ADMIN_PASSWORD) no .env pela API de configuração de cada aplicativo, portanto o login desses três painéis será alinhado a esses valores. Jellyfin e Seerr não têm senhas existentes redefinidas: se o usuário/senha do .env não autenticar, o bootstrap interrompe a configuração. No Deluge, a senha padrão de fábrica (deluge) pode ser migrada para a senha do .env; uma senha personalizada é preservada e precisa ser alinhada manualmente. Faça backup dos diretórios config/ antes de atualizar uma instalação existente.
 
 **Atenção:** remover config/ apaga os bancos e as configurações dos aplicativos. Isso não é necessário em uma instalação nova e não deve ser usado como etapa de atualização.
 
@@ -176,3 +194,9 @@ O GitHub Actions valida:
 - Dependências de inicialização, autenticação, portas em loopback e volumes compartilhados.
 
 A CI valida a configuração e executa uma instalação isolada com containers reais, incluindo uma segunda execução do bootstrap para verificar idempotência. A integração do Internet Archive depende de a definição continuar disponível na versão instalada do Prowlarr.
+
+### Teste VPN real (opcional)
+
+O workflow `VPN live smoke test` é manual e usa os secrets `JELLY_VPN_WIREGUARD_PRIVATE_KEY` e `JELLY_VPN_WIREGUARD_ADDRESSES`, além do provedor e países informados no disparo. Ele verifica a saúde do Gluetun, o namespace compartilhado e a diferença entre IP de saída direto e via túnel. Não é um teste exaustivo de kill switch, IPv6 ou DNS leaks; nenhuma credencial real é necessária no CI normal.
+
+No modo shared, o usuário/grupo PUID/PGID precisa atravessar DATA_ROOT e DATA_ROOT/media. O deploy cria novos diretórios-pai com acesso ao grupo e corrige permissões 0700 root:root somente nos pais padrão ./data e ./data/media legados. Para discos personalizados já existentes, ajuste a permissão de travessia pelo grupo/ACL sem aplicar chmod ou chown recursivo na biblioteca.

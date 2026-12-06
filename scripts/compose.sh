@@ -26,28 +26,52 @@ read_env() {
 }
 
 vpn_enabled="$(read_env VPN_ENABLED)"
+storage_mode="$(read_env STORAGE_MODE)"
+storage_mode="${storage_mode:-auto}"
+if [[ "$storage_mode" == auto ]]; then
+  if [[ -z "$(read_env DOWNLOADS_PATH)$(read_env MOVIES_PATH)$(read_env TV_PATH)" ]]; then
+    storage_mode="shared"
+  else
+    storage_mode="split"
+  fi
+fi
 vpn_enabled="${vpn_enabled:-false}"
 
 # O arquivo .env do projeto é a fonte de verdade. Não permita que variáveis
 # exportadas no shell sobrescrevam caminhos, portas ou credenciais da stack.
-unset TZ PUID PGID DATA_ROOT DOWNLOADS_PATH MOVIES_PATH TV_PATH WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
+unset TZ PUID PGID STORAGE_MODE DATA_ROOT DOWNLOADS_PATH MOVIES_PATH TV_PATH WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
   WIREGUARD_PRIVATE_KEY WIREGUARD_ADDRESSES OPENVPN_USER OPENVPN_PASSWORD OPENVPN_PROTOCOL \
   STACK_ADMIN_USERNAME STACK_ADMIN_PASSWORD SEERR_ADMIN_EMAIL BOOTSTRAP_TIMEOUT \
+  RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD DELUGE_ADMIN_PASSWORD \
   COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE
 
 compose_args=(--env-file "$ROOT/.env" -f "$ROOT/compose.yaml")
+if [[ "$vpn_enabled" == true || "$storage_mode" == shared ]]; then
+  compose_version="$(docker compose version --short 2>/dev/null)"
+  if [[ "$compose_version" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+    major="${BASH_REMATCH[1]}"
+    minor="${BASH_REMATCH[2]}"
+    patch="${BASH_REMATCH[3]}"
+  else
+    fail "Não foi possível identificar a versão do Docker Compose."
+  fi
+  (( major > 2 || (major == 2 && (minor > 24 || (minor == 24 && patch >= 4))) )) ||
+    fail "Os modos shared/VPN exigem Docker Compose v2.24.4 ou superior."
+fi
+if [[ "$storage_mode" == shared ]]; then
+  [[ -f "$ROOT/compose.shared.yaml" ]] || fail "compose.shared.yaml não encontrado."
+  compose_args+=(-f "$ROOT/compose.shared.yaml")
+fi
 if [[ "$vpn_enabled" == true ]]; then
   [[ -f "$ROOT/compose.vpn.yaml" ]] || fail "compose.vpn.yaml não encontrado."
-
-  compose_version="$(docker compose version --short 2>/dev/null)"
-  compose_version="${compose_version#v}"
-  compose_major="${compose_version%%.*}"
-  compose_rest="${compose_version#*.}"
-  compose_minor="${compose_rest%%.*}"
-  [[ "$compose_major" =~ ^[0-9]+$ && "$compose_minor" =~ ^[0-9]+$ ]] || fail "Não foi possível identificar a versão do Docker Compose."
-  (( compose_major > 2 || (compose_major == 2 && compose_minor >= 24) )) || fail "O modo VPN exige Docker Compose v2.24.0 ou superior (suporte a !reset)."
-
   compose_args+=(-f "$ROOT/compose.vpn.yaml")
+fi
+
+if [[ "${JELLY_SKIP_IMAGE_LOCK:-0}" != 1 ]]; then
+  mode=direct
+  [[ "$vpn_enabled" != true ]] || mode=vpn
+  lock="$ROOT/compose.images.$mode.yaml"
+  if [[ -f "$lock" ]]; then compose_args+=(-f "$lock"); fi
 fi
 
 exec docker compose "${compose_args[@]}" "$@"

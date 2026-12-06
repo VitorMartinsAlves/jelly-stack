@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: Lint and validate stack
@@ -24,10 +28,10 @@ jobs:
 
       - name: Check Bash syntax
         run: |
-          bash -n deploy.sh update.sh scripts/compose.sh scripts/validate-env.sh scripts/ensure-admin-password.sh tests/test-env-validation.sh tests/test-env-generation.sh
+          for script in deploy.sh update.sh restore.sh scripts/*.sh tests/*.sh; do bash -n "$script"; done
 
       - name: ShellCheck
-        run: shellcheck deploy.sh update.sh scripts/compose.sh scripts/validate-env.sh scripts/ensure-admin-password.sh tests/test-env-validation.sh tests/test-env-generation.sh
+        run: shellcheck deploy.sh update.sh restore.sh scripts/*.sh tests/*.sh
 
       - name: Validate Python bootstrap and run unit tests
         run: |
@@ -92,6 +96,18 @@ jobs:
           bash scripts/compose.sh config -q
 
 
+      - name: Render shared storage (direct and VPN)
+        run: |
+          for mode in direct vpn; do
+            if [[ "$mode" == direct ]]; then
+              sed '/^\(DOWNLOADS_PATH\|MOVIES_PATH\|TV_PATH\)=/d' .env.ci > .env
+            else
+              sed '/^\(DOWNLOADS_PATH\|MOVIES_PATH\|TV_PATH\)=/d' .env.vpn.ci > .env
+            fi
+            bash scripts/compose.sh --profile bootstrap config --format json > "$RUNNER_TEMP/shared-$mode.json"
+            python3 tests/test_shared_storage.py "$RUNNER_TEMP/shared-$mode.json" "$mode"
+          done
+
   integration:
     name: Fresh install with real containers
     runs-on: ubuntu-latest
@@ -105,15 +121,17 @@ jobs:
           cat > .env <<'EOF'
           STACK_ADMIN_USERNAME=admin
           STACK_ADMIN_PASSWORD=ci-integration-test-password-123
+          RADARR_ADMIN_PASSWORD=ci-radarr-password-123
+          SONARR_ADMIN_PASSWORD=ci-sonarr-password-123
+          PROWLARR_ADMIN_PASSWORD=ci-prowlarr-password-123
+          DELUGE_ADMIN_PASSWORD=ci-deluge-password-123
           SEERR_ADMIN_EMAIL=integration@example.invalid
           BOOTSTRAP_TIMEOUT=600
           TZ=Etc/UTC
           PUID=1000
           PGID=1000
-          DATA_ROOT=./data
-          DOWNLOADS_PATH=/mnt/jelly-downloads
-          MOVIES_PATH=/mnt/jelly-movies
-          TV_PATH=/mnt/jelly-tv
+          DATA_ROOT=/mnt/jelly-data
+          STORAGE_MODE=shared
           WEB_BIND_IP=127.0.0.1
           VPN_ENABLED=false
           EOF
@@ -125,6 +143,11 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/deploy.log"
+
+      - name: Verify actual hardlinks inside Radarr and Sonarr
+        run: |
+          sudo bash scripts/compose.sh exec -T --user 1000:1000 radarr sh -ec 'src=$(mktemp /data/downloads/.ci-link.XXXXXX); dst=/data/media/movies/$(basename "$src"); trap "rm -f \"$src\" \"$dst\"" EXIT; ln "$src" "$dst"; test "$(stat -c %i "$src")" = "$(stat -c %i "$dst")"'
+          sudo bash scripts/compose.sh exec -T --user 1000:1000 sonarr sh -ec 'src=$(mktemp /data/downloads/.ci-link.XXXXXX); dst=/data/media/tv/$(basename "$src"); trap "rm -f \"$src\" \"$dst\"" EXIT; ln "$src" "$dst"; test "$(stat -c %i "$src")" = "$(stat -c %i "$dst")"'
 
       - name: Simulate stale Seerr service settings
         run: |
@@ -187,11 +210,34 @@ jobs:
           cat "$RUNNER_TEMP/bootstrap-second-run.log"
           sudo bash ./scripts/compose.sh ps
 
+      - name: Verify service healthchecks
+        run: |
+          for service in deluge prowlarr radarr sonarr jellyfin seerr; do
+            for attempt in {1..30}; do
+              status="$(docker inspect -f '{{.State.Health.Status}}' "jelly-$service")"
+              [[ "$status" != healthy ]] || break
+              sleep 2
+            done
+            [[ "$status" == healthy ]]
+          done
+
+      - name: Verify snapshot update and restore
+        run: |
+          sudo bash update.sh
+          snapshot="$(sudo find backups -maxdepth 1 -type d -name 'snapshot-*' -print -quit)"
+          test -n "$snapshot"
+          sudo bash restore.sh "$snapshot"
+          sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
+
       - name: Diagnose failed container startup
         if: failure()
         run: |
           echo "=== Container status ==="
           sudo bash ./scripts/compose.sh ps --all || true
+          echo "=== Data mounts and paths ==="
+          sudo docker inspect --format '{{range .Mounts}}{{println .Source .Destination}}{{end}}' jelly-radarr || true
+          sudo ls -ld /mnt/jelly-data /mnt/jelly-data/media /mnt/jelly-data/media/movies || true
+          sudo bash scripts/compose.sh exec -T --user 1000:1000 radarr ls -ld /data /data/media /data/media/movies || true
           echo "=== Radarr logs ==="
           sudo bash ./scripts/compose.sh logs --no-color --tail=200 radarr || true
           echo "=== Prowlarr logs ==="

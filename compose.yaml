@@ -13,7 +13,7 @@ services:
     entrypoint: ["python3", "/bootstrap/init_deluge.py"]
     environment:
       STACK_ADMIN_USERNAME: ${STACK_ADMIN_USERNAME:-admin}
-      STACK_ADMIN_PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
+      STACK_ADMIN_PASSWORD: ${DELUGE_ADMIN_PASSWORD:-${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}}
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
       DELUGE_CONFIG_DIR: /config
@@ -57,6 +57,12 @@ services:
     depends_on:
       deluge-init:
         condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://127.0.0.1:8112/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -82,6 +88,12 @@ services:
         protocol: tcp
     networks:
       - media
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://127.0.0.1:9696/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -114,6 +126,12 @@ services:
         protocol: tcp
     networks:
       - media
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://127.0.0.1:7878/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -146,6 +164,12 @@ services:
         protocol: tcp
     networks:
       - media
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://127.0.0.1:8989/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -180,6 +204,12 @@ services:
     networks:
       - media
     init: true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://127.0.0.1:8096/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -230,6 +260,10 @@ services:
     environment:
       STACK_ADMIN_USERNAME: ${STACK_ADMIN_USERNAME:-admin}
       STACK_ADMIN_PASSWORD: ${STACK_ADMIN_PASSWORD:?Set STACK_ADMIN_PASSWORD in .env}
+      RADARR_ADMIN_PASSWORD: ${RADARR_ADMIN_PASSWORD:-}
+      SONARR_ADMIN_PASSWORD: ${SONARR_ADMIN_PASSWORD:-}
+      PROWLARR_ADMIN_PASSWORD: ${PROWLARR_ADMIN_PASSWORD:-}
+      DELUGE_ADMIN_PASSWORD: ${DELUGE_ADMIN_PASSWORD:-}
       SEERR_ADMIN_EMAIL: ${SEERR_ADMIN_EMAIL:-admin@localhost}
       BOOTSTRAP_TIMEOUT: ${BOOTSTRAP_TIMEOUT:-600}
       VPN_ENABLED: ${VPN_ENABLED:-false}

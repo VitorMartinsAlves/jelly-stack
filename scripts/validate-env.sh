@@ -110,10 +110,23 @@ data_root="$(read_env DATA_ROOT)"
 downloads_path="$(read_env DOWNLOADS_PATH)"
 movies_path="$(read_env MOVIES_PATH)"
 tv_path="$(read_env TV_PATH)"
+storage_mode="$(read_env STORAGE_MODE)"
+storage_mode="${storage_mode:-auto}"
+case "$storage_mode" in
+  auto) if [[ -z "$downloads_path$movies_path$tv_path" ]]; then storage_mode="shared"; else storage_mode="split"; fi ;;
+  shared) [[ -z "$downloads_path$movies_path$tv_path" ]] || fail "STORAGE_MODE=shared exige caminhos individuais vazios." ;;
+  split) ;;
+  *) fail "STORAGE_MODE deve ser auto, shared ou split." ;;
+esac
 
 stack_username="${stack_username:-admin}"
 [[ -n "$stack_username" && "$stack_username" != *[[:space:]]* ]] || fail "STACK_ADMIN_USERNAME deve ser um nome sem espaços."
 [[ -n "$stack_password" && "$stack_password" != "CHANGE_ME" && ${#stack_password} -ge 10 ]] || fail "STACK_ADMIN_PASSWORD deve conter pelo menos 10 caracteres e não pode ser CHANGE_ME."
+for key in RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD DELUGE_ADMIN_PASSWORD; do
+  value="$(read_env "$key")"
+  [[ -z "$value" || ( "$value" != CHANGE_ME && "${#value}" -ge 10 ) ]] ||
+    fail "$key deve ficar vazia ou ter pelo menos 10 caracteres."
+done
 bootstrap_timeout="${bootstrap_timeout:-600}"
 if [[ ! "$bootstrap_timeout" =~ ^[1-9][0-9]{1,3}$ ]] ||
    (( 10#$bootstrap_timeout < 60 || 10#$bootstrap_timeout > 3600 )); then
@@ -183,4 +196,18 @@ for media_path in "$downloads_resolved" "$movies_resolved" "$tv_resolved"; do
   done
 done
 
-printf 'Configuração de ambiente válida. VPN_ENABLED=%s\n' "$vpn_enabled"
+if [[ "$storage_mode" == shared ]]; then
+  # The entire root becomes visible to Radarr/Sonarr. Do not expose config,
+  # repository files or symlinked libraries outside that root.
+  for protected in config backups bootstrap scripts tests .git .github; do
+    if overlap "$data_path" "$(realpath -m -- "$env_dir/$protected")"; then
+      fail "DATA_ROOT compartilhado conflita com diretório interno da stack."
+    fi
+  done
+  [[ "$downloads_resolved" == "$data_path/downloads" &&
+     "$movies_resolved" == "$data_path/media/movies" &&
+     "$tv_resolved" == "$data_path/media/tv" ]] ||
+    fail "Modo shared exige pastas reais dentro de DATA_ROOT, sem redirecionamento por symlink."
+fi
+
+printf 'Configuração de ambiente válida. VPN_ENABLED=%s STORAGE_MODE=%s\n' "$vpn_enabled" "$storage_mode"
