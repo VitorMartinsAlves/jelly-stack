@@ -227,4 +227,10 @@ expect_pass "senhas individuais opcionais" "$TMP_DIR/service-password.env"
 printf 'SONARR_ADMIN_PASSWORD=short\n' >> "$TMP_DIR/service-password.env"
 expect_fail "senha individual curta" "$TMP_DIR/service-password.env"
 
+write_direct_env "$TMP_DIR/addons.env"
+printf 'BAZARR_ENABLED=true\nQBITTORRENT_ENABLED=false\nDASHBOARD_ENABLED=true\n' >> "$TMP_DIR/addons.env"
+expect_pass "valid add-on options" "$TMP_DIR/addons.env"
+sed 's/^BAZARR_ENABLED=.*/BAZARR_ENABLED=yes/' "$TMP_DIR/addons.env" > "$TMP_DIR/bad-addons.env"
+expect_fail "invalid add-on option" "$TMP_DIR/bad-addons.env"
+
 printf 'Todos os testes de validação de ambiente passaram.\n'

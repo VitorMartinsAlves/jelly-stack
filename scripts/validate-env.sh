@@ -100,6 +100,14 @@ case "$vpn_enabled" in
     ;;
 esac
 
+for key in BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED DELUGE_AUTO_CONFIGURE; do
+  value="$(read_env "$key")"
+  case "${value:-false}" in
+    true|false) ;;
+    *) fail "$key must be true or false." ;;
+  esac
+done
+
 stack_username="$(read_env STACK_ADMIN_USERNAME)"
 stack_password="$(read_env STACK_ADMIN_PASSWORD)"
 bootstrap_timeout="$(read_env BOOTSTRAP_TIMEOUT)"
@@ -127,6 +135,20 @@ for key in RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD D
   [[ -z "$value" || ( "$value" != CHANGE_ME && "${#value}" -ge 10 ) ]] ||
     fail "$key deve ficar vazia ou ter pelo menos 10 caracteres."
 done
+gpu_mode="$(read_env JELLYFIN_GPU)"
+gpu_mode="${gpu_mode:-none}"
+case "$gpu_mode" in
+  none|nvidia) ;;
+  vaapi)
+    render_device="$(read_env JELLYFIN_RENDER_DEVICE)"
+    render_device="${render_device:-/dev/dri/renderD128}"
+    [[ "$render_device" =~ ^/dev/dri/renderD[0-9]+$ ]] ||
+      fail "JELLYFIN_RENDER_DEVICE must be a DRM render node."
+    render_gid="$(read_env JELLYFIN_RENDER_GID)"
+    valid_id "$render_gid" || fail "JELLYFIN_RENDER_GID must be the numeric host device group."
+    ;;
+  *) fail "JELLYFIN_GPU must be none, vaapi or nvidia." ;;
+esac
 media_language="$(read_env MEDIA_LANGUAGE)"
 case "${media_language:-pt-BR}" in
   pt-BR|default) ;;
@@ -202,7 +224,7 @@ if overlap "$downloads_resolved" "$movies_resolved" ||
   fail "As pastas de downloads, filmes e séries devem ser distintas e não podem estar contidas umas nas outras."
 fi
 for media_path in "$downloads_resolved" "$movies_resolved" "$tv_resolved"; do
-  for protected in config backups bootstrap scripts tests .git .github; do
+  for protected in config backups bootstrap scripts tests docs dashboard .git .github; do
     if overlap "$media_path" "$(realpath -m -- "$env_dir/$protected")"; then
       fail "Caminho de mídia conflita com um diretório interno da stack."
     fi
@@ -212,7 +234,7 @@ done
 if [[ "$storage_mode" == shared ]]; then
   # The entire root becomes visible to Radarr/Sonarr. Do not expose config,
   # repository files or symlinked libraries outside that root.
-  for protected in config backups bootstrap scripts tests .git .github; do
+  for protected in config backups bootstrap scripts tests docs dashboard .git .github; do
     if overlap "$data_path" "$(realpath -m -- "$env_dir/$protected")"; then
       fail "DATA_ROOT compartilhado conflita com diretório interno da stack."
     fi

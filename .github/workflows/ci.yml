@@ -38,6 +38,7 @@ jobs:
           python3 -m py_compile bootstrap/*.py tests/test_bootstrap.py tests/test_deluge_init.py
           python3 tests/test_bootstrap.py
           python3 tests/test_deluge_init.py
+          python3 tests/test_health_monitor.py
 
       - name: Test environment validation
         run: |
@@ -95,6 +96,34 @@ jobs:
           cp .env.vpn.ci .env
           bash scripts/compose.sh config -q
 
+
+      - name: Validate optional GPU overlays
+        run: |
+          for gpu in vaapi nvidia; do
+            cp .env.ci .env
+            printf 'JELLYFIN_GPU=%s\nJELLYFIN_RENDER_GID= render\n' "$gpu" | sed 's/= render/=1000/' >> .env
+            bash scripts/compose.sh --profile bootstrap config --format json > "$RUNNER_TEMP/gpu-$gpu.json"
+            python3 - "$RUNNER_TEMP/gpu-$gpu.json" "$gpu" <<'PY'
+          import json, sys
+          model = json.load(open(sys.argv[1]))
+          jellyfin = model["services"]["jellyfin"]
+          if sys.argv[2] == "vaapi":
+              assert jellyfin["devices"]
+              assert "1000" in [str(gid) for gid in jellyfin["group_add"]]
+          else:
+              assert jellyfin["deploy"]["resources"]["reservations"]["devices"][0]["driver"] == "nvidia"
+          PY
+          done
+
+      - name: Validate optional add-on topology
+        run: |
+          for mode in direct vpn; do
+            if [[ "$mode" == vpn ]]; then cp .env.vpn.ci .env; else cp .env.ci .env; fi
+            printf 'BAZARR_ENABLED=true\nQBITTORRENT_ENABLED=true\nDASHBOARD_ENABLED=true\n' >> .env
+            bash scripts/compose.sh --profile bootstrap config --format json > "$RUNNER_TEMP/addons-$mode.json"
+            python3 tests/test_addons.py "$RUNNER_TEMP/addons-$mode.json" "$mode"
+            [[ "$(bash scripts/compose.sh --jelly-image-lock-path)" == */compose.images."$mode"-bazarr-qbittorrent-dashboard.yaml ]]
+          done
 
       - name: Render shared storage (direct and VPN)
         run: |

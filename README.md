@@ -71,6 +71,8 @@ Seerr handles requests, Radarr and Sonarr manage the libraries, Prowlarr synchro
 
 ## Quick start
 
+For guided first-install configuration on a Linux terminal, run `python3 scripts/setup.py` after cloning. The wizard never overwrites an existing `.env`. See [advanced operations](docs/advanced.md) for optional GPU support and backup retention.
+
 ### Requirements
 
 - Linux host with Docker Engine and Docker Compose **2.24.4+** recommended (required for shared storage or VPN mode).
@@ -145,6 +147,10 @@ For private LAN or Tailscale access, set `WEB_BIND_IP` to the corresponding serv
 | Deluge | WebUI password initialization, download paths, Label plugin and application categories |
 
 By default, the bootstrap creates Brazilian Portuguese 1080p and 4K profiles, including a Portuguese audio custom format in Sonarr. Set `MEDIA_LANGUAGE=default` to retain the native Arr profiles instead, and `DEFAULT_QUALITY_PROFILE` to the name of a profile for new Seerr connections. Configure `JELLYFIN_UI_CULTURE`, `JELLYFIN_METADATA_COUNTRY` and `JELLYFIN_METADATA_LANGUAGE` for fresh Jellyfin installations (for example, `en-US`, `US`, `en`). Existing Seerr profiles and Jellyfin locale settings are preserved. Existing user profiles are not automatically replaced. Language detection depends on release metadata and the applications' own capabilities.
+
+## Optional add-ons
+
+Enable `BAZARR_ENABLED=true` for subtitle management, `QBITTORRENT_ENABLED=true` for an additional download client, or `DASHBOARD_ENABLED=true` for a local service launcher with HTTP readiness indicators. All three are off by default and bind to loopback. Deluge remains the automatically configured download client. See [optional add-on setup](docs/advanced.md#optional-add-ons) before enabling them.
 
 ## Configuration
 
@@ -236,6 +242,7 @@ Apply changes with `sudo bash ./deploy.sh`. To disable the VPN, set `VPN_ENABLED
 | --- | --- |
 | `sudo bash scripts/compose.sh ps` | Check container status |
 | `sudo bash scripts/doctor.sh` | Inspect health, restart counts and disk usage |
+| `sudo python3 scripts/check-health.py` | Check service health; optional ntfy notifications with `--notify` |
 | `sudo bash scripts/compose.sh logs --tail=100 radarr` | Inspect service logs |
 | `sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap` | Reconcile application integrations |
 | `sudo bash update.sh` | Update images with a configuration snapshot |
@@ -254,7 +261,7 @@ Use the Compose wrapper so the correct storage mode, VPN mode and local image lo
 - The Jellyfin cache is excluded. Keep a separate backup of valuable media.
 - Retain the local `jelly-stack-rollback/*` image tags needed for restoration. Do not indiscriminately prune Docker images.
 - Snapshots and rollback images currently require manual retention management.
-- Image locking is opt-in; without a lock, upstream image tags remain mutable. Renovate configuration is included for dependency PRs when the service is installed.
+- The core application and Python images are pinned by digest from a passing direct-mode integration run. Upgrade the Git checkout to obtain new tested defaults; an existing local image lock takes precedence. Optional Gluetun is not yet pinned to a live-tested version. Renovate configuration is included for dependency PRs when the service is installed.
 
 ## FAQ
 
