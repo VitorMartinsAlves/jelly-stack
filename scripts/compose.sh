@@ -26,6 +26,9 @@ read_env() {
 }
 
 vpn_enabled="$(read_env VPN_ENABLED)"
+bazarr_enabled="$(read_env BAZARR_ENABLED)"
+qbittorrent_enabled="$(read_env QBITTORRENT_ENABLED)"
+dashboard_enabled="$(read_env DASHBOARD_ENABLED)"
 gpu_mode="$(read_env JELLYFIN_GPU)"
 gpu_mode="${gpu_mode:-none}"
 storage_mode="$(read_env STORAGE_MODE)"
@@ -47,6 +50,7 @@ unset TZ PUID PGID STORAGE_MODE DATA_ROOT DOWNLOADS_PATH MOVIES_PATH TV_PATH WEB
   RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD DELUGE_ADMIN_PASSWORD \
   JELLYFIN_UI_CULTURE JELLYFIN_METADATA_COUNTRY JELLYFIN_METADATA_LANGUAGE MEDIA_LANGUAGE DEFAULT_QUALITY_PROFILE \
   JELLYFIN_GPU JELLYFIN_RENDER_DEVICE JELLYFIN_RENDER_GID \
+  BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED \
   COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE
 
 compose_args=(--env-file "$ROOT/.env" -f "$ROOT/compose.yaml")
@@ -77,11 +81,32 @@ case "$gpu_mode" in
   *) fail "JELLYFIN_GPU must be none, vaapi or nvidia." ;;
 esac
 
-if [[ "${JELLY_SKIP_IMAGE_LOCK:-0}" != 1 ]]; then
-  mode=direct
-  [[ "$vpn_enabled" != true ]] || mode=vpn
-  lock="$ROOT/compose.images.$mode.yaml"
-  if [[ -f "$lock" ]]; then compose_args+=(-f "$lock"); fi
+mode=direct
+[[ "$vpn_enabled" != true ]] || mode=vpn
+if [[ "$bazarr_enabled" == true ]]; then
+  compose_args+=(-f "$ROOT/compose.bazarr.yaml")
+  mode+="-bazarr"
+fi
+if [[ "$qbittorrent_enabled" == true ]]; then
+  compose_args+=(-f "$ROOT/compose.qbittorrent.yaml")
+  if [[ "$vpn_enabled" == true ]]; then
+    compose_args+=(-f "$ROOT/compose.qbittorrent.vpn.yaml")
+  fi
+  mode+="-qbittorrent"
+fi
+if [[ "$dashboard_enabled" == true ]]; then
+  compose_args+=(-f "$ROOT/compose.dashboard.yaml")
+  mode+="-dashboard"
+fi
+
+lock="$ROOT/compose.images.$mode.yaml"
+# Internal query used by lock-images.sh so the filename always matches the topology.
+if [[ $# -eq 1 && "$1" == --jelly-image-lock-path ]]; then
+  printf '%s\n' "$lock"
+  exit 0
+fi
+if [[ "${JELLY_SKIP_IMAGE_LOCK:-0}" != 1 && -f "$lock" ]]; then
+  compose_args+=(-f "$lock")
 fi
 
 exec docker compose "${compose_args[@]}" "$@"

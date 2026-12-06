@@ -114,6 +114,16 @@ jobs:
           PY
           done
 
+      - name: Validate optional add-on topology
+        run: |
+          for mode in direct vpn; do
+            if [[ "$mode" == vpn ]]; then cp .env.vpn.ci .env; else cp .env.ci .env; fi
+            printf 'BAZARR_ENABLED=true\nQBITTORRENT_ENABLED=true\nDASHBOARD_ENABLED=true\n' >> .env
+            bash scripts/compose.sh --profile bootstrap config --format json > "$RUNNER_TEMP/addons-$mode.json"
+            python3 tests/test_addons.py "$RUNNER_TEMP/addons-$mode.json" "$mode"
+            [[ "$(bash scripts/compose.sh --jelly-image-lock-path)" == */compose.images."$mode"-bazarr-qbittorrent-dashboard.yaml ]]
+          done
+
       - name: Render shared storage (direct and VPN)
         run: |
           for mode in direct vpn; do

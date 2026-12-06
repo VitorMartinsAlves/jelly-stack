@@ -1,0 +1,41 @@
+name: Optional add-on smoke test
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'compose.bazarr.yaml'
+      - 'compose.qbittorrent*.yaml'
+      - 'compose.dashboard.yaml'
+      - 'dashboard/**'
+      - 'scripts/compose.sh'
+      - '.github/workflows/addons.yml'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated add-on environment
+        run: |
+          cp .env.example .env
+          sed -i 's/^STACK_ADMIN_PASSWORD=.*/STACK_ADMIN_PASSWORD=ci-addons-test-password-123/;s/^BAZARR_ENABLED=.*/BAZARR_ENABLED=true/;s/^QBITTORRENT_ENABLED=.*/QBITTORRENT_ENABLED=true/;s/^DASHBOARD_ENABLED=.*/DASHBOARD_ENABLED=true/' .env
+          mkdir -p config/{bazarr,qbittorrent} data/{downloads,media/movies,media/tv}
+          sudo chown -R 1000:1000 config data
+      - name: Start optional services
+        run: sudo bash scripts/compose.sh up -d --wait --wait-timeout 300 bazarr qbittorrent dashboard
+      - name: Verify dashboard lists optional services
+        run: |
+          curl -fsS http://127.0.0.1:8780/api/status > "$RUNNER_TEMP/status.json"
+          python3 - "$RUNNER_TEMP/status.json" <<'PY'
+          import json, sys
+          status = {row["name"]: row["available"] for row in json.load(open(sys.argv[1]))}
+          assert status["Bazarr"] and status["qBittorrent"]
+          assert "Jellyfin" in status
+          PY
+      - name: Cleanup
+        if: always()
+        run: sudo bash scripts/compose.sh down --remove-orphans || true

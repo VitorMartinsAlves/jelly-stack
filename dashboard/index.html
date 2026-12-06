@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jelly Stack · Local dashboard</title>
+<style>
+:root{color-scheme:dark;font:16px/1.55 system-ui;background:#101827;color:#f0f6ff}body{max-width:1000px;margin:0 auto;padding:32px 20px}h1{font-size:2.5rem;margin:0}p{color:#b7c7d9}.eyebrow{color:#64e5d1;font-weight:700;text-transform:uppercase;font-size:.8rem;letter-spacing:.09em}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:26px 0}.service{display:block;background:#162336;border:1px solid #2a3b52;border-radius:12px;padding:20px;color:inherit;text-decoration:none}.service:hover,.service:focus-visible{border-color:#64e5d1}.name{font-weight:750;font-size:1.15rem}.state{display:block;margin-top:10px;font-size:.9rem;color:#b7c7d9}.up{color:#64e5d1}.down{color:#ffb0a6}.note{font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="eyebrow">Local dashboard</div>
+<h1>Jelly Stack</h1>
+<p>Open your applications and check whether their HTTP interfaces are responding.</p>
+<div id="grid" class="grid" aria-live="polite"></div>
+<p id="status">Checking services…</p>
+<p class="note">Readiness is not a guarantee of complete application functionality. Open the service to manage it. If connecting by SSH, forward each application port as well as port 8780.</p>
+<script>
+const grid=document.getElementById("grid"),status=document.getElementById("status");
+async function refresh(){
+ try{
+  const response=await fetch("/api/status",{cache:"no-store"});
+  if(!response.ok)throw Error();
+  const items=await response.json();
+  grid.replaceChildren(...items.map(item=>{
+   const a=document.createElement("a");a.className="service";
+   const url=new URL(window.location.href);url.protocol="http:";url.port=String(item.port);url.pathname="/";url.search="";url.hash="";
+   a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";
+   const name=document.createElement("span");name.className="name";name.textContent=item.name;
+   const state=document.createElement("span");state.className="state "+(item.available?"up":"down");state.textContent=item.available?"Responding":"Unavailable";
+   a.append(name,state);return a;
+  }));
+  status.textContent="Updated "+new Date().toLocaleTimeString();
+ }catch{status.textContent="Status unavailable; retrying shortly."}
+}
+refresh();setInterval(refresh,15000);
+</script>
+</body></html>

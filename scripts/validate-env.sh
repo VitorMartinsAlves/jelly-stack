@@ -100,6 +100,14 @@ case "$vpn_enabled" in
     ;;
 esac
 
+for key in BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED; do
+  value="$(read_env "$key")"
+  case "${value:-false}" in
+    true|false) ;;
+    *) fail "$key must be true or false." ;;
+  esac
+done
+
 stack_username="$(read_env STACK_ADMIN_USERNAME)"
 stack_password="$(read_env STACK_ADMIN_PASSWORD)"
 bootstrap_timeout="$(read_env BOOTSTRAP_TIMEOUT)"
@@ -216,7 +224,7 @@ if overlap "$downloads_resolved" "$movies_resolved" ||
   fail "As pastas de downloads, filmes e séries devem ser distintas e não podem estar contidas umas nas outras."
 fi
 for media_path in "$downloads_resolved" "$movies_resolved" "$tv_resolved"; do
-  for protected in config backups bootstrap scripts tests .git .github; do
+  for protected in config backups bootstrap scripts tests docs dashboard .git .github; do
     if overlap "$media_path" "$(realpath -m -- "$env_dir/$protected")"; then
       fail "Caminho de mídia conflita com um diretório interno da stack."
     fi
@@ -226,7 +234,7 @@ done
 if [[ "$storage_mode" == shared ]]; then
   # The entire root becomes visible to Radarr/Sonarr. Do not expose config,
   # repository files or symlinked libraries outside that root.
-  for protected in config backups bootstrap scripts tests .git .github; do
+  for protected in config backups bootstrap scripts tests docs dashboard .git .github; do
     if overlap "$data_path" "$(realpath -m -- "$env_dir/$protected")"; then
       fail "DATA_ROOT compartilhado conflita com diretório interno da stack."
     fi

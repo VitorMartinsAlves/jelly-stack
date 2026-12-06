@@ -86,6 +86,15 @@ mkdir -p \
   "$ROOT/config/jellyfin/cache" \
   "$ROOT/backups"
 chmod 700 "$ROOT/backups"
+for service in bazarr qbittorrent; do
+  case "$service" in
+    bazarr) enabled="$(read_env BAZARR_ENABLED)" ;;
+    qbittorrent) enabled="$(read_env QBITTORRENT_ENABLED)" ;;
+  esac
+  if [[ "$enabled" == true ]]; then
+    install -d -o "$PUID" -g "$PGID" -m 0700 "$ROOT/config/$service"
+  fi
+done
 
 # umask 077 protects secrets, but newly created shared data parents must
 # be traversable by the container UID/GID. Do not chmod custom existing disks.

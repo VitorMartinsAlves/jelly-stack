@@ -1,0 +1,35 @@
+services:
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: jelly-bazarr
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-America/Sao_Paulo}
+      UMASK: "002"
+    volumes:
+      - type: bind
+        source: ./config/bazarr
+        target: /config
+      - type: bind
+        source: ${MOVIES_PATH:-${DATA_ROOT:-./data}/media/movies}
+        target: /data/media/movies
+      - type: bind
+        source: ${TV_PATH:-${DATA_ROOT:-./data}/media/tv}
+        target: /data/media/tv
+    ports:
+      - "127.0.0.1:6767:6767"
+    networks: [media]
+    healthcheck:
+      test: ["CMD-SHELL", "code=$$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:6767/); case $$code in 2*|3*|401|403) exit 0;; *) exit 1;; esac"]
+      interval: 15s
+      timeout: 8s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

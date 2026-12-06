@@ -8,9 +8,7 @@ cd "$ROOT"
 exec 9>/run/lock/jelly-stack.lock
 flock -n 9 || { echo "Outra operação já está em andamento." >&2; exit 1; }
 bash scripts/validate-env.sh .env >/dev/null
-mode=direct
-if grep -Eq '^VPN_ENABLED=true[[:space:]]*$' .env; then mode=vpn; fi
-target="compose.images.$mode.yaml"
+target="$(bash scripts/compose.sh --jelly-image-lock-path)"
 temporary="$(mktemp "$ROOT/.image-lock.XXXXXX")"
 trap 'rm -f -- "$temporary"' EXIT
 JELLY_SKIP_IMAGE_LOCK=1 bash scripts/compose.sh --profile bootstrap config --lock-image-digests > "$temporary"

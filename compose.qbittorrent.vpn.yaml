@@ -1,0 +1,14 @@
+# Fail closed: qBittorrent must use the VPN namespace whenever VPN is enabled.
+services:
+  gluetun:
+    environment:
+      FIREWALL_INPUT_PORTS: "8112,8080"
+    ports:
+      - "127.0.0.1:8080:8080"
+  qbittorrent:
+    network_mode: "service:gluetun"
+    networks: !reset []
+    ports: !reset []
+    depends_on:
+      gluetun:
+        condition: service_healthy

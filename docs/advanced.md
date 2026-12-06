@@ -37,3 +37,25 @@ The ARM64 workflow runs a native Linux integration test. The image vulnerability
 ## Pinned default images
 
 The core images use registry digests captured in [successful x86-64 integration run 47601348544](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47601348544). The ARM64 workflow verifies that the same pins can be pulled and started on ARM64. Gluetun remains unpinned until its VPN integration can be validated. Update the repository to receive new default image pins; update.sh will not silently upgrade a pinned image.
+
+## Optional add-ons
+
+Set any of the following in .env and run `sudo bash deploy.sh` (use deploy, not update, when changing topology):
+
+| Option | Local port | Purpose |
+| --- | ---: | --- |
+| `BAZARR_ENABLED=true` | 6767 | Subtitle management |
+| `QBITTORRENT_ENABLED=true` | 8080 | Additional download client |
+| `DASHBOARD_ENABLED=true` | 8780 | Service launcher and HTTP readiness |
+
+All add-on UIs bind to 127.0.0.1 even if WEB_BIND_IP is changed. Use SSH forwarding from a remote machine. The dashboard contains no credentials, has no Docker socket access and does not administer containers. It only checks fixed internal HTTP endpoints.
+
+### Bazarr
+
+Open http://127.0.0.1:6767 and enable authentication. Under Settings → Library, add Sonarr (host sonarr, port 8989) and Radarr (host radarr, port 7878), with their API keys from the respective Settings → General pages. Internal media paths already match, so no path mapping should be necessary. Select authorized subtitle providers and your language preferences. See the [Bazarr setup guide](https://wiki.bazarr.media/Getting-Started/Setup-Guide/). Configuration is manual to avoid overwriting existing settings.
+
+### qBittorrent
+
+Open http://127.0.0.1:8080. On a new installation the temporary admin password is printed in the private container log (read it locally using `sudo bash scripts/compose.sh logs qbittorrent`). Set a permanent strong password before use. Set download paths to /data/downloads/complete and /data/downloads/incomplete if needed, and configure Radarr/Sonarr download clients manually. Use qbittorrent:8080 in direct mode or gluetun:8080 in VPN mode. Choose distinct categories and disable the existing Deluge client manually if you want to switch. Deluge bootstrap continues to reconcile its own local integration; this extension does not migrate existing torrents or replace Deluge automatically. See [LinuxServer's qBittorrent documentation](https://docs.linuxserver.io/images/docker-qbittorrent/).
+
+When VPN is enabled qBittorrent shares Gluetun's network namespace; verify egress and leak protection before relying on it. Optional images initially use upstream tags; use the image-lock tool for the selected topology. The lock filename is separated by enabled add-ons, preventing old locks from reintroducing disabled services. Existing no-add-on lock filenames are unchanged.
