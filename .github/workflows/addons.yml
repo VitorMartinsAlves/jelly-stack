@@ -67,6 +67,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y restic
           sudo bash scripts/backup.sh
+          # Backup resumes containers asynchronously; wait for their real healthchecks.
+          sudo bash scripts/compose.sh up -d --no-recreate --wait --wait-timeout 300
           sudo python3 scripts/check-health.py
           umask 077
           openssl rand -hex 32 > "$RUNNER_TEMP/restic-password"
