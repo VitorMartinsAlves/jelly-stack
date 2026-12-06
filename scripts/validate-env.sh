@@ -100,12 +100,28 @@ case "$vpn_enabled" in
     ;;
 esac
 
-for key in BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED DELUGE_AUTO_CONFIGURE; do
+for key in BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED DELUGE_AUTO_CONFIGURE QBITTORRENT_AUTO_CONFIGURE BAZARR_AUTO_CONFIGURE; do
   value="$(read_env "$key")"
   case "${value:-false}" in
     true|false) ;;
     *) fail "$key must be true or false." ;;
   esac
+done
+
+client="$(read_env DOWNLOAD_CLIENT)"
+case "${client:-deluge}" in
+  deluge|manual) ;;
+  qbittorrent)
+    [[ "$(read_env QBITTORRENT_ENABLED)" == true && "$(read_env QBITTORRENT_AUTO_CONFIGURE)" == true ]] ||
+      fail "DOWNLOAD_CLIENT=qbittorrent requires QBITTORRENT_ENABLED=true and QBITTORRENT_AUTO_CONFIGURE=true."
+    ;;
+  *) fail "DOWNLOAD_CLIENT must be deluge, qbittorrent or manual." ;;
+esac
+for pair in BAZARR QBITTORRENT; do
+  if [[ "$(read_env "${pair}_AUTO_CONFIGURE")" == true ]]; then
+    [[ "$(read_env "${pair}_ENABLED")" == true ]] ||
+      fail "$pair automatic configuration requires the add-on to be enabled."
+  fi
 done
 
 stack_username="$(read_env STACK_ADMIN_USERNAME)"
@@ -130,7 +146,7 @@ esac
 stack_username="${stack_username:-admin}"
 [[ -n "$stack_username" && "$stack_username" != *[[:space:]]* ]] || fail "STACK_ADMIN_USERNAME deve ser um nome sem espaços."
 [[ -n "$stack_password" && "$stack_password" != "CHANGE_ME" && ${#stack_password} -ge 10 ]] || fail "STACK_ADMIN_PASSWORD deve conter pelo menos 10 caracteres e não pode ser CHANGE_ME."
-for key in RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD DELUGE_ADMIN_PASSWORD; do
+for key in RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD DELUGE_ADMIN_PASSWORD QBITTORRENT_ADMIN_PASSWORD BAZARR_ADMIN_PASSWORD; do
   value="$(read_env "$key")"
   [[ -z "$value" || ( "$value" != CHANGE_ME && "${#value}" -ge 10 ) ]] ||
     fail "$key deve ficar vazia ou ter pelo menos 10 caracteres."

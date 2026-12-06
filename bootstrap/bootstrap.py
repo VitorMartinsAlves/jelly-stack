@@ -15,6 +15,7 @@ from typing import Any
 
 from stack_api import Api, ApiError, arr_request
 from stack_deluge import verify_deluge as provision_deluge
+from stack_addons import configure_bazarr, configure_qbittorrent
 from stack_profiles import ensure_radarr_language_profiles, ensure_sonarr_language_profiles
 
 
@@ -37,6 +38,9 @@ BOOTSTRAP_DEADLINE = time.monotonic() + TIMEOUT
 VPN_ENABLED = os.environ.get("VPN_ENABLED", "false").lower() == "true"
 DELUGE_HOST = "gluetun" if VPN_ENABLED else "deluge"
 DELUGE_AUTO_CONFIGURE = os.environ.get("DELUGE_AUTO_CONFIGURE", "true") == "true"
+DOWNLOAD_CLIENT = os.environ.get("DOWNLOAD_CLIENT", "deluge")
+QBITTORRENT_PASSWORD = os.environ.get("QBITTORRENT_ADMIN_PASSWORD") or PASSWORD
+BAZARR_PASSWORD = os.environ.get("BAZARR_ADMIN_PASSWORD") or PASSWORD
 CONFIG = Path(os.environ.get("CONFIG_ROOT", "/config"))
 SERVICES = {
     "radarr": ("http://radarr:7878", "radarr", 7878, "/api/v3"),
@@ -243,6 +247,37 @@ def ensure_download_client(service: str, api: Api, password: str) -> None:
     resource = set_schema_fields(resource, deluge_values, required=required)
     arr_request(api, "/downloadclient/test", "POST", resource)
     arr_request(api, "/downloadclient", "POST", resource)
+
+
+def ensure_qbittorrent_client(service: str, api: Api, password: str) -> None:
+    existing = arr_request(api, "/downloadclient")
+    local = next((item for item in existing
+                  if str(item.get("implementation", "")).casefold() == "qbittorrent"
+                  and str(schema_field_value(item, "host") or "").casefold() in {"qbittorrent", "gluetun"}
+                  and int(schema_field_value(item, "port") or 0) == 8080), None)
+    category = "movieCategory" if service == "radarr" else "tvCategory"
+    values = {"host": "gluetun" if VPN_ENABLED else "qbittorrent", "port": 8080,
+              "username": "admin", "password": password, "useSsl": False, "urlBase": "",
+              category: "radarr-qbit" if service == "radarr" else "sonarr-qbit"}
+    resource = copy.deepcopy(local) if local else schema_object(api, "/downloadclient/schema", "QBittorrent")
+    resource = set_schema_fields(resource, values, required={"host", "port", "username", "password", category})
+    resource["enable"] = True
+    if not local:
+        resource.update({"name": unique_resource_name("qBittorrent (Jelly Stack)", existing),
+                         "protocol": "torrent", "priority": 1})
+    arr_request(api, "/downloadclient/test", "POST", resource)
+    if local:
+        arr_request(api, f"/downloadclient/{local['id']}", "PUT", resource)
+    else:
+        arr_request(api, "/downloadclient", "POST", resource)
+    # Don't delete old clients or change third-party clients. Retain queued downloads.
+    for item in existing:
+        if (str(item.get("implementation", "")).casefold() == "deluge"
+                and str(schema_field_value(item, "host") or "").casefold() in {"deluge", "gluetun"}
+                and int(schema_field_value(item, "port") or 0) == 8112 and item.get("enable")):
+            disabled = copy.deepcopy(item)
+            disabled["enable"] = False
+            arr_request(api, f"/downloadclient/{item['id']}", "PUT", disabled)
 
 
 def ensure_internet_archive_indexer(prowlarr: Api) -> None:
@@ -652,9 +687,16 @@ def main() -> None:
         ensure_radarr_language_profiles(radarr)
         ensure_sonarr_language_profiles(sonarr)
     wait_until("Deluge WebUI and download labels", lambda: verify_deluge(DELUGE_PASSWORD) or True)
-    if DELUGE_AUTO_CONFIGURE:
+    if os.environ.get("QBITTORRENT_AUTO_CONFIGURE") == "true":
+        configure_qbittorrent(QBITTORRENT_PASSWORD, "gluetun" if VPN_ENABLED else "qbittorrent", wait_until)
+    if DOWNLOAD_CLIENT == "qbittorrent":
+        ensure_qbittorrent_client("radarr", radarr, QBITTORRENT_PASSWORD)
+        ensure_qbittorrent_client("sonarr", sonarr, QBITTORRENT_PASSWORD)
+    elif DOWNLOAD_CLIENT == "deluge" and DELUGE_AUTO_CONFIGURE:
         ensure_download_client("radarr", radarr, DELUGE_PASSWORD)
         ensure_download_client("sonarr", sonarr, DELUGE_PASSWORD)
+    if os.environ.get("BAZARR_AUTO_CONFIGURE") == "true":
+        configure_bazarr(BAZARR_PASSWORD, os.environ.get("BAZARR_API_KEY"), radarr_key, sonarr_key, wait_until)
     ensure_prowlarr_apps(prowlarr, prowlarr_key, radarr_key, sonarr_key)
     ensure_internet_archive_indexer(prowlarr)
     active_indexers = [

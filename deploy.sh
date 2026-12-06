@@ -123,6 +123,12 @@ for dir in \
   install -d -o "$PUID" -g "$PGID" -m 2775 "$dir"
 done
 
+# Seed only missing add-on configuration, before starting containers.
+if [[ "$(read_env QBITTORRENT_AUTO_CONFIGURE)" == true || "$(read_env BAZARR_AUTO_CONFIGURE)" == true ]]; then
+  command -v python3 >/dev/null || fail "Install Python 3 for automatic add-on configuration."
+  python3 scripts/init-addons.py
+fi
+
 # LinuxServer containers and Jellyfin use PUID/PGID.
 for service in deluge prowlarr radarr sonarr jellyfin; do
   chown -R "$PUID:$PGID" "$ROOT/config/$service"

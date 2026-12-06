@@ -31,6 +31,7 @@ class Api:
         data: Any | None = None,
         headers: dict[str, str] | None = None,
         params: list[tuple[str, str]] | None = None,
+        form: bool = False,
     ) -> Any:
         url = self.base + path
         if params:
@@ -39,8 +40,12 @@ class Api:
         request_headers.update(headers or {})
         payload = None
         if data is not None:
-            payload = json.dumps(data).encode("utf-8")
-            request_headers.setdefault("Content-Type", "application/json")
+            if form:
+                payload = urllib.parse.urlencode(data).encode("utf-8")
+                request_headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
+            else:
+                payload = json.dumps(data).encode("utf-8")
+                request_headers.setdefault("Content-Type", "application/json")
         request = urllib.request.Request(
             url, data=payload, headers=request_headers, method=method
         )
@@ -62,6 +67,9 @@ class Api:
             raise ApiError(f"{method} {path} returned HTTP {error.code}", status=error.code) from None
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             raise ApiError(f"{method} {path} could not connect: {error}") from None
+
+    def form(self, path, data, headers=None):
+        return self.request(path, "POST", data, headers, form=True)
 
 
 def arr_request(api: Api, path: str, method: str = "GET", data: Any | None = None):
