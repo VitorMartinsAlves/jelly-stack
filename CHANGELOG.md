@@ -21,3 +21,5 @@ Notable changes to Jelly Stack are documented here. Releases will use [Semantic 
 - Automatic add-on initialization, selectable download clients and assisted media-path migration.
 - Configuration-only backups, optional systemd timers and encrypted Restic backup support.
 - English operational messages and optional-service recovery tests.
+
+- Pin optional image registry manifests for reproducible deployments.

@@ -36,7 +36,7 @@ The ARM64 workflow runs a native Linux integration test. The image vulnerability
 
 ## Pinned default images
 
-The core images use registry digests captured in [successful x86-64 integration run 47601348544](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47601348544). The ARM64 workflow verifies that the same pins can be pulled and started on ARM64. Gluetun remains unpinned until its VPN integration can be validated. Update the repository to receive new default image pins; update.sh will not silently upgrade a pinned image.
+The core images use registry digests captured in [successful x86-64 integration run 47601348544](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47601348544). The ARM64 workflow verifies that the same pins can be pulled and started on ARM64. Gluetun, Bazarr and qBittorrent are pinned to registry manifest digests resolved in [run 47605683983](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605683983). The live VPN test requires provider credentials. Update the repository to receive new default image pins; update.sh will not silently upgrade a pinned image.
 
 ## Optional add-ons
 
@@ -58,7 +58,7 @@ Open http://127.0.0.1:6767 and enable authentication. Under Settings → Library
 
 Open http://127.0.0.1:8080. On a new installation the temporary admin password is printed in the private container log (read it locally using `sudo bash scripts/compose.sh logs qbittorrent`). Set a permanent strong password before use. Set download paths to /data/downloads/complete and /data/downloads/incomplete if needed, and configure Radarr/Sonarr download clients manually. Use qbittorrent:8080 in direct mode or gluetun:8080 in VPN mode. Choose distinct categories. To manage download clients yourself, set DELUGE_AUTO_CONFIGURE=false and then disable the existing Deluge client manually in Radarr/Sonarr; subsequent bootstrap runs will not re-enable or rewrite it. Deluge itself remains installed and configured. This extension does not migrate existing torrents or replace Deluge automatically. See [LinuxServer's qBittorrent documentation](https://docs.linuxserver.io/images/docker-qbittorrent/).
 
-When VPN is enabled qBittorrent shares Gluetun's network namespace; verify egress and leak protection before relying on it. Optional images initially use upstream tags; use the image-lock tool for the selected topology. The lock filename is separated by enabled add-ons, preventing old locks from reintroducing disabled services. Existing no-add-on lock filenames are unchanged.
+When VPN is enabled qBittorrent shares Gluetun's network namespace; verify egress and leak protection before relying on it. Optional images are pinned by manifest digest; use the image-lock tool for the selected topology if needed. The lock filename is separated by enabled add-ons, preventing old locks from reintroducing disabled services. Existing no-add-on lock filenames are unchanged.
 
 ## Health notifications (optional)
 

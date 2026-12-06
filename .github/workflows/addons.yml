@@ -22,7 +22,7 @@ jobs:
     steps:
       - name: Resolve registry manifest digests
         run: |
-          for image in lscr.io/linuxserver/bazarr:latest lscr.io/linuxserver/qbittorrent:latest qmcgaw/gluetun:latest; do
+          for image in lscr.io/linuxserver/bazarr:latest@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6 lscr.io/linuxserver/qbittorrent:latest@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163 qmcgaw/gluetun:latest@sha256:80faf355d0449c1074db78fdde44601cacf177f00e00f200cc315d0a9fcebd83; do
             digest="$(docker buildx imagetools inspect "$image" | awk '$1=="Digest:" && !seen {print $2; seen=1}')"
             [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
             printf '%s@%s\n' "$image" "$digest"
@@ -104,7 +104,7 @@ jobs:
           done
       - name: Record tested upstream image digests
         run: |
-          for image in lscr.io/linuxserver/bazarr:latest lscr.io/linuxserver/qbittorrent:latest; do
+          for image in lscr.io/linuxserver/bazarr:latest@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6 lscr.io/linuxserver/qbittorrent:latest@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163; do
             docker image inspect --format '{{join .RepoDigests "\n"}}' "$image"
           done
       - name: Cleanup

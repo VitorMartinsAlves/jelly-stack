@@ -264,7 +264,7 @@ Use the Compose wrapper so the correct storage mode, VPN mode and local image lo
 - The Jellyfin cache is excluded. Keep a separate backup of valuable media.
 - Retain the local `jelly-stack-rollback/*` image tags needed for restoration. Do not indiscriminately prune Docker images.
 - Snapshots and rollback images currently require manual retention management.
-- The core application and Python images are pinned by digest from a passing direct-mode integration run. Upgrade the Git checkout to obtain new tested defaults; an existing local image lock takes precedence. Optional Gluetun is not yet pinned to a live-tested version. Renovate configuration is included for dependency PRs when the service is installed.
+- The core application and Python images are pinned by digest from a passing direct-mode integration run. Upgrade the Git checkout to obtain new tested defaults; an existing local image lock takes precedence. Gluetun and the optional add-ons also use pinned registry manifests; live VPN validation still requires credentials. Renovate configuration is included for dependency PRs when the service is installed.
 
 ## FAQ
 
