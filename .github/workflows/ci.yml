@@ -224,7 +224,8 @@ jobs:
       - name: Verify snapshot update and restore
         run: |
           sudo bash update.sh
-          snapshot="$(find backups -maxdepth 1 -type d -name 'snapshot-*' -print -quit)"
+          snapshot="$(sudo find backups -maxdepth 1 -type d -name 'snapshot-*' -print -quit)"
+          test -n "$snapshot"
           sudo bash restore.sh "$snapshot"
           sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
 
