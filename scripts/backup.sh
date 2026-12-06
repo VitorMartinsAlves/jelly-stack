@@ -8,8 +8,7 @@ cd "$ROOT"
 exec 9>/run/lock/jelly-stack.lock
 flock -n 9 || { echo "Another stack operation is running." >&2; exit 1; }
 bash scripts/compose.sh config -q
-mkdir -p backups
-chmod 700 backups
+python3 scripts/snapshot_guard.py prepare
 stamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 snapshot="$ROOT/backups/snapshot-$stamp"
 mkdir -m 700 "$snapshot"
@@ -28,7 +27,7 @@ resume() {
 trap resume EXIT
 bash scripts/compose.sh stop "${running[@]}" >&2
 tar -czf "$snapshot/config.tar.gz" --exclude='config/jellyfin/cache' -C "$ROOT" config .env
-tar -tzf "$snapshot/config.tar.gz" >/dev/null
+python3 scripts/snapshot_guard.py archive "$snapshot/config.tar.gz"
 (cd "$snapshot" && sha256sum config.tar.gz compose.json > SHA256SUMS)
 bash scripts/compose.sh start "${running[@]}" >&2
 trap - EXIT

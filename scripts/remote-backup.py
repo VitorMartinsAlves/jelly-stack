@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tarfile
+from snapshot_guard import private_directory, verify_snapshot, verify_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,7 +20,7 @@ def main():
         raise SystemExit("Run with sudo.")
     if not os.getenv("RESTIC_REPOSITORY") or not os.getenv("RESTIC_PASSWORD_FILE"):
         raise SystemExit("Set RESTIC_REPOSITORY and RESTIC_PASSWORD_FILE in a private environment.")
-    directory = ROOT / "backups"
+    directory = private_directory(ROOT / "backups")
     with open("/run/lock/jelly-stack.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         candidates = sorted(directory.glob("snapshot-*"), reverse=True)
@@ -31,11 +33,10 @@ def main():
             if (path.parent != directory or path.is_symlink()
                     or not re.fullmatch(r"snapshot-\d{8}T\d{6}Z-\d+", path.name)):
                 continue
-            if not all((path / name).is_file() and not (path / name).is_symlink()
-                       for name in ("SHA256SUMS", "compose.json", "config.tar.gz")):
-                continue
-            if subprocess.run(["sha256sum", "--check", "--strict", "SHA256SUMS"], cwd=path,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+            try:
+                verify_snapshot(path, directory)
+                verify_archive(path / "config.tar.gz")
+            except (OSError, ValueError, tarfile.TarError):
                 continue
             # Include just the verified files. Repository credentials stay out of arguments and logs.
             result = subprocess.run(["restic", "backup", "--tag", "jelly-stack", str(path / "config.tar.gz"), str(path / "compose.json"), str(path / "SHA256SUMS")], capture_output=True)

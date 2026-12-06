@@ -14,8 +14,7 @@ docker info >/dev/null 2>&1 || fail "Docker unavailable."
 bash scripts/validate-env.sh .env >/dev/null
 bash scripts/compose.sh config -q
 
-mkdir -p backups
-chmod 700 backups
+python3 scripts/snapshot_guard.py prepare
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 SNAPSHOT="$ROOT/backups/snapshot-$STAMP"
 mkdir -m 700 "$SNAPSHOT"
@@ -47,7 +46,7 @@ recover() {
 trap recover EXIT
 bash scripts/compose.sh stop
 tar -czf "$SNAPSHOT/config.tar.gz" --exclude='config/jellyfin/cache' -C "$ROOT" config .env
-tar -tzf "$SNAPSHOT/config.tar.gz" >/dev/null
+python3 scripts/snapshot_guard.py archive "$SNAPSHOT/config.tar.gz"
 (cd "$SNAPSHOT" && sha256sum config.tar.gz compose.json > SHA256SUMS)
 phase=update
 # Avoid restarting old containers between the snapshot and recreation.

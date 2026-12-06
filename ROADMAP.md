@@ -9,14 +9,15 @@ The project prioritizes a reproducible, secure, plug-and-play media server. Feat
 - [x] Fix CI readiness check after a standalone backup restart (9ee3750).
 - [x] Address registry retry-after errors with bounded per-image backoff and cached immutable pins; regression tests added.
 - [x] Fix Restic checksum verification in CI: restored root-only directory must be entered as root. Keep 0700 permissions intact.
-- [ ] Verify the latest PR #14 commit: lint, unit tests, AMD64, ARM64, add-on provisioning, local Restic round-trip, update/restore and forced rollback.
-- [ ] Merge only after all relevant checks pass; verify the resulting main commit.
+- [x] Verify the final PR #14 commit: lint, unit tests, AMD64, ARM64, add-on provisioning, local Restic round-trip, update/restore and forced rollback.
+- [x] PR #14 merged as d4ef3a0; [main CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47607514470), Pages and secret scan passed.
 
-Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [registry failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605973477), [add-on failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605973467). The [4b6c7b2 add-on run](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47606583816) passed deployment, idempotent provisioning, qBittorrent integration, standalone backup, Restic repository check and encrypted restore. Checksum verification failed because the unprivileged CI shell could not enter the root-owned restored directory. The main CI, ARM64 and secret scan passed for that SHA. The full checksum and add-on rollback validation remain pending on the corrected commit.
+Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [registry failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605973477), [add-on failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47605973467). The [4b6c7b2 add-on run](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47606583816) passed deployment, idempotent provisioning, qBittorrent integration, standalone backup, Restic repository check and encrypted restore. Checksum verification failed because the unprivileged CI shell could not enter the root-owned restored directory. The main CI, ARM64 and secret scan passed for that SHA. The corrected commit 3ebbc40 passed [full add-on integration, encrypted Restic round-trip, checksum and rollback](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47607015580), AMD64, ARM64 and secret scan. The PR was merged.
 
 ## 1 — Stability and security / v1.0
 
 - [ ] Audit snapshot and restore safety, including symlinks, interrupted backups, ownership, image digest changes and topology changes. Preserve previous configuration and verify data is never removed.
+- [ ] Verify the new snapshot preflight (exact manifests, private directories, safe archive paths and links) and release gates in CI.
 - [ ] Test idempotent installation, existing credentials, download-client switching, split/shared storage, direct/VPN topology, all optional add-ons, update and rollback. Document unsupported migration cases.
 - [ ] Complete EN/PT-BR localization while preserving stable machine-readable diagnostics. Keep docs consistent with behavior.
 - [ ] Test timers, retention, Restic local round-trip and migration previews with representative fixtures.

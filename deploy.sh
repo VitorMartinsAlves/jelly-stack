@@ -78,15 +78,15 @@ fi
 # Faça a validação do Compose antes de criar diretórios ou alterar permissões.
 bash "$ROOT/scripts/compose.sh" config -q >/dev/null
 
+# Refuse unsafe or public backup directories before touching application data.
+python3 scripts/snapshot_guard.py prepare
 mkdir -p \
   "$ROOT/config/seerr" \
   "$ROOT/config/radarr" \
   "$ROOT/config/sonarr" \
   "$ROOT/config/prowlarr" \
   "$ROOT/config/deluge" \
-  "$ROOT/config/jellyfin/cache" \
-  "$ROOT/backups"
-chmod 700 "$ROOT/backups"
+  "$ROOT/config/jellyfin/cache"
 for service in bazarr qbittorrent; do
   case "$service" in
     bazarr) enabled="$(read_env BAZARR_ENABLED)" ;;

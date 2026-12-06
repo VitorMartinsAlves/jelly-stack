@@ -91,3 +91,7 @@ Run `python3 scripts/migrate.py --downloads /mnt/downloads --movies /mnt/movies 
 ## Registry rate limits
 
 Deploy and update resolve unique image references and pull sequentially before starting or replacing services. Immutable digest references already present locally are reused; mutable references are always pulled. Transient network errors and registry rate limits (including retry-after responses) use bounded exponential backoff. A permanent error stops the operation rather than silently changing a pin. No image is replaced before the required pulls succeed.
+
+### Snapshot safety preflight
+
+Backup and restore refuse symlinked or non-private backup directories, malformed checksum manifests, corrupted archives, absolute or traversing archive paths, unsafe links, special files and privileged regular-file modes. The configuration archive must contain the config directory and a regular .env file. The restore validates the archive before stopping containers. Existing backup directories must be owned by root and mode 0700; review old paths and permissions manually instead of granting broad access. Configurations containing external or parent-relative symlinks require manual migration. A checksum detects corruption, not a malicious root-level attacker; only restore trusted, locally generated snapshots. Release publication requires successful AMD64 CI, ARM64 integration, optional add-on integration and secret history scan on the exact main SHA. The image vulnerability workflow is a report, not evidence of zero vulnerabilities.

@@ -41,6 +41,7 @@ jobs:
           python3 tests/test_health_monitor.py
           python3 tests/test_technical_helpers.py
           python3 tests/test_image_pull.py
+          python3 tests/test_snapshot_guard.py
           python3 -m py_compile scripts/*.py dashboard/*.py
 
       - name: Test environment validation
