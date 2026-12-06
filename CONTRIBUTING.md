@@ -26,4 +26,4 @@ bash tests/test-env-generation.sh
 
 Run integration tests only in a disposable environment: the stack uses fixed container and network names, bind mounts, and a deployment lock. Do not test restore operations on production data. Wait for the real-container CI before merging changes to deployment or recovery.
 
-Project-level licensing is pending; clarify licensing with the maintainer before submitting contributions intended for redistribution.
+By submitting a contribution, you agree to license your contribution under the project's [MIT License](LICENSE). Please follow the [community code of conduct](CODE_OF_CONDUCT.md).

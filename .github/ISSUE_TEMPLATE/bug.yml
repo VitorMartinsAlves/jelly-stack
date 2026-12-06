@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a reproducible deployment or runtime issue
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include passwords, API keys, WireGuard keys, tokens, cookies, personal information or full .env files.
+  - type: input
+    id: version
+    attributes:
+      label: Jelly Stack version or commit
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Linux distribution, CPU architecture, Docker and Compose versions
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Storage mode
+      options:
+        - auto
+        - shared
+        - split
+        - Unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: vpn
+    attributes:
+      label: VPN mode
+      options:
+        - Disabled
+        - Enabled
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the failing command, expected behavior and actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs
+      description: Use scripts/doctor.sh and service logs; remove credentials first.
+      render: shell

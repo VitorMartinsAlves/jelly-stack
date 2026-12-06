@@ -1,11 +1,14 @@
 <div align="center">
 
+<img src="docs/assets/logo.svg" alt="Jelly Stack logo" width="100" height="100">
+
 # Jelly Stack — Self-hosted Jellyfin Media Server with Docker Compose
 
 **Your media. Your server. One deployment.**
 
 An automated Docker Compose media stack for Jellyfin, Seerr, Radarr, Sonarr, Prowlarr and Deluge, with optional Gluetun VPN support. Spend less time wiring services together and more time enjoying your own media library.
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/VitorMartinsAlves/jelly-stack/actions/workflows/ci.yml)
 [![Docker Compose](https://img.shields.io/badge/Docker_Compose-2.24.4%2B-2496ED?logo=docker&logoColor=white)](#requirements)
 [![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)](#requirements)
@@ -297,7 +300,7 @@ Jelly Stack integrates the independently maintained projects listed above, toget
 
 ## License
 
-A project-level license has not yet been selected. The bundled applications have their own licenses. See GitHub's [licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) for the distinction between public source and open-source licensing.
+Jelly Stack is released under the [MIT License](LICENSE). The integrated applications and container images retain their respective licenses. See the [changelog](CHANGELOG.md) and [community code of conduct](CODE_OF_CONDUCT.md).
 
 ---
 
