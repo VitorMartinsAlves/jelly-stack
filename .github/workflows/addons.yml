@@ -48,10 +48,30 @@ jobs:
               assert len([x for x in clients if x['implementation'].lower()=='qbittorrent' and x['enable']])==1
               assert not any(x['implementation'].lower()=='deluge' and x['enable'] for x in clients)
           PY
+      - name: Verify standalone backup and Restic encrypted round-trip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y restic
+          sudo bash scripts/backup.sh
+          sudo python3 scripts/check-health.py
+          umask 077
+          openssl rand -hex 32 > "$RUNNER_TEMP/restic-password"
+          export RESTIC_REPOSITORY="$RUNNER_TEMP/restic-repo"
+          export RESTIC_PASSWORD_FILE="$RUNNER_TEMP/restic-password"
+          sudo --preserve-env=RESTIC_REPOSITORY,RESTIC_PASSWORD_FILE restic init
+          sudo --preserve-env=RESTIC_REPOSITORY,RESTIC_PASSWORD_FILE python3 scripts/remote-backup.py
+          sudo --preserve-env=RESTIC_REPOSITORY,RESTIC_PASSWORD_FILE restic check
+          sudo --preserve-env=RESTIC_REPOSITORY,RESTIC_PASSWORD_FILE restic restore latest --target "$RUNNER_TEMP/remote-restore"
+          checksum="$(sudo find "$RUNNER_TEMP/remote-restore" -name SHA256SUMS -print -quit)"
+          test -n "$checksum"
+          (cd "$(dirname "$checksum")" && sudo sha256sum --check --strict SHA256SUMS)
+          python3 scripts/schedule.py preview --notify --remote --retention > "$RUNNER_TEMP/units.txt"
+          grep -q 'OnCalendar=daily' "$RUNNER_TEMP/units.txt"
+          grep -q 'OnUnitActiveSec=5min' "$RUNNER_TEMP/units.txt"
       - name: Verify backup, update and manual restore
         run: |
           sudo bash update.sh
-          snapshot="$(sudo find backups -maxdepth 1 -type d -name 'snapshot-*' -print -quit)"
+          snapshot="$(sudo find backups -maxdepth 1 -type d -name 'snapshot-*' -print | sort | tail -n 1)"
           sudo bash restore.sh "$snapshot"
           sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
       - name: Verify automatic rollback with all add-ons

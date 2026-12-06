@@ -23,7 +23,10 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         candidates = sorted(directory.glob("snapshot-*"), reverse=True)
         if args.snapshot:
-            candidates = [Path(args.snapshot).resolve()]
+            requested = Path(args.snapshot)
+            if requested.is_symlink():
+                raise SystemExit("Refusing a symlinked snapshot.")
+            candidates = [requested.resolve()]
         for path in candidates:
             if (path.parent != directory or path.is_symlink()
                     or not re.fullmatch(r"snapshot-\d{8}T\d{6}Z-\d+", path.name)):
@@ -35,7 +38,7 @@ def main():
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
                 continue
             # Include just the verified files. Repository credentials stay out of arguments and logs.
-            result = subprocess.run(["restic", "backup", "--tag", "jelly-stack", str(path)], capture_output=True)
+            result = subprocess.run(["restic", "backup", "--tag", "jelly-stack", str(path / "config.tar.gz"), str(path / "compose.json"), str(path / "SHA256SUMS")], capture_output=True)
             if result.returncode:
                 raise SystemExit("Restic backup failed. Check repository access and credentials privately.")
             print("Encrypted configuration snapshot uploaded:", path.name)

@@ -315,8 +315,8 @@ def ensure_internet_archive_indexer(prowlarr: Api) -> None:
         arr_request(prowlarr, "/indexer", "POST", schema)
     except ApiError as error:
         print(
-            "WARNING: Internet Archive não foi adicionado porque o teste do "
-            f"Prowlarr ou a criação falhou: {error}",
+            "WARNING: Internet Archive was not added because its Prowlarr "
+            f"test or creation failed: {error}",
             file=sys.stderr,
         )
         return

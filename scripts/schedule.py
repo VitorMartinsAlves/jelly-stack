@@ -31,6 +31,7 @@ def main():
         "jelly-stack-health.service": f"[Unit]\nDescription=Jelly Stack health check\n[Service]\nType=oneshot\nUMask=0077\nExecStart=/usr/bin/python3 {ROOT}/scripts/check-health.py" + (" --notify" if args.notify else "") + "\n",
         "jelly-stack-health.timer": "[Unit]\nDescription=Jelly Stack health check every five minutes\n[Timer]\nOnBootSec=5min\nOnUnitActiveSec=5min\n[Install]\nWantedBy=timers.target\n",
     }
+    units = {name: "# Managed by Jelly Stack schedule.py\n" + data for name, data in units.items()}
     if args.action == "preview":
         for name, data in units.items():
             print(name + "\n" + data)
@@ -53,6 +54,10 @@ def main():
         subprocess.run(["systemctl", "daemon-reload"], check=True)
         subprocess.run(["systemctl", "enable", "--now", *timers], check=True)
     else:
+        for name in units:
+            path = UNIT_DIR / name
+            if path.is_symlink() or (path.exists() and not path.read_text().startswith("# Managed by Jelly Stack schedule.py\n")):
+                raise SystemExit("Refusing to remove a unit not managed by Jelly Stack.")
         subprocess.run(["systemctl", "disable", "--now", *timers], check=True)
         for name in units:
             (UNIT_DIR / name).unlink(missing_ok=True)

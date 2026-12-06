@@ -246,6 +246,9 @@ Apply changes with `sudo bash ./deploy.sh`. To disable the VPN, set `VPN_ENABLED
 | `sudo bash scripts/compose.sh logs --tail=100 radarr` | Inspect service logs |
 | `sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap` | Reconcile application integrations |
 | `sudo bash update.sh` | Update images with a configuration snapshot |
+| `sudo bash scripts/backup.sh` | Create a configuration-only backup without updating images |
+| `python3 scripts/schedule.py preview` | Preview optional scheduled maintenance |
+| `sudo python3 scripts/remote-backup.py` | Upload a verified snapshot to an initialized Restic repository |
 | `sudo bash scripts/lock-images.sh` | Resolve and save local image digest locks |
 | `sudo bash restore.sh backups/snapshot-...` | Restore a selected snapshot |
 | `sudo bash scripts/compose.sh stop` | Stop services without deleting configuration |

@@ -16,8 +16,9 @@ mkdir -m 700 "$snapshot"
 bash scripts/compose.sh --profile bootstrap config --format json > "$snapshot/compose.json"
 python3 scripts/snapshot-images.py "$snapshot/compose.json" "$stamp"
 # Resume the previous running services even if archiving fails.
-mapfile -t running < <(docker ps --filter label=com.docker.compose.project=jelly-stack --format '{{.Label "com.docker.compose.service"}}')
-(( ${#running[@]} > 0 )) || { echo "No running services; start the stack first." >&2; exit 1; }
+running_services="$(docker ps --filter label=com.docker.compose.project=jelly-stack --format '{{.Label "com.docker.compose.service"}}')"
+mapfile -t running <<< "$running_services"
+[[ -n "$running_services" ]] || { echo "No running services; start the stack first." >&2; exit 1; }
 resume() {
   local rc=$?
   trap - EXIT

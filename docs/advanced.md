@@ -72,7 +72,7 @@ To schedule periodic checks yourself, use the root crontab, replacing the absolu
 */5 * * * * /usr/bin/python3 /absolute/path/to/jelly-stack/scripts/check-health.py --notify
 ```
 
-The monitor cannot notify when the entire host is offline; use independent external uptime monitoring for that case. No cron entry is installed automatically.
+The optional systemd timers described below can automate these checks instead of cron. The monitor cannot notify when the entire host is offline; use independent external uptime monitoring for that case. No cron entry is installed automatically.
 
 ## Automatic optional-service setup and client selection
 
