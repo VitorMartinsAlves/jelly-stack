@@ -68,6 +68,8 @@ Seerr handles requests, Radarr and Sonarr manage the libraries, Prowlarr synchro
 
 ## Quick start
 
+For guided first-install configuration on a Linux terminal, run `python3 scripts/setup.py` after cloning. The wizard never overwrites an existing `.env`. See [advanced operations](docs/advanced.md) for optional GPU support and backup retention.
+
 ### Requirements
 
 - Linux host with Docker Engine and Docker Compose **2.24.4+** recommended (required for shared storage or VPN mode).

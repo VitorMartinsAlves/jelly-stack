@@ -1,0 +1,29 @@
+name: Container image vulnerability report
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - lscr.io/linuxserver/deluge:latest
+          - lscr.io/linuxserver/prowlarr:latest
+          - lscr.io/linuxserver/radarr:latest
+          - lscr.io/linuxserver/sonarr:latest
+          - jellyfin/jellyfin:latest
+          - ghcr.io/seerr-team/seerr:latest
+          - python:3.12-alpine
+          - qmcgaw/gluetun:latest
+    steps:
+      - name: Report HIGH and CRITICAL vulnerabilities
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker run --rm aquasec/trivy:0.76.1 image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 "$IMAGE"
