@@ -19,7 +19,7 @@ trap 'rm -rf -- "$staging"' EXIT
 tar -xzf "$SNAPSHOT/config.tar.gz" -C "$staging" config .env
 [[ -d "$staging/config" && -f "$staging/.env" ]] || fail "Arquivo de configuração incompleto."
 # Ensure all old images still exist before touching the live configuration.
-images="$(docker compose --project-directory "$ROOT" --env-file "$staging/.env" -f "$SNAPSHOT/compose.json" --profile bootstrap config --images)"
+images="$(docker compose --project-name jelly-stack --project-directory "$ROOT" --env-file "$staging/.env" -f "$SNAPSHOT/compose.json" --profile bootstrap config --images)"
 while IFS= read -r image; do
   [[ -n "$image" ]] || continue
   docker image inspect "$image" >/dev/null || fail "Imagem de rollback ausente: $image"
@@ -42,5 +42,5 @@ mkdir -p config/jellyfin/cache
 # Jellyfin is non-root; cache was intentionally excluded from backup.
 chown --reference=config/jellyfin config/jellyfin/cache
 chmod 600 .env
-docker compose --project-directory "$ROOT" --env-file "$ROOT/.env" -f "$SNAPSHOT/compose.json" up -d --pull never --remove-orphans
+docker compose --project-name jelly-stack --project-directory "$ROOT" --env-file "$ROOT/.env" -f "$SNAPSHOT/compose.json" up -d --pull never --remove-orphans
 printf 'Snapshot restaurado. Configuração substituída preservada em %s\n' "$quarantine"

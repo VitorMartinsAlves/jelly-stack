@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: Lint and validate stack
@@ -117,6 +121,10 @@ jobs:
           cat > .env <<'EOF'
           STACK_ADMIN_USERNAME=admin
           STACK_ADMIN_PASSWORD=ci-integration-test-password-123
+          RADARR_ADMIN_PASSWORD=ci-radarr-password-123
+          SONARR_ADMIN_PASSWORD=ci-sonarr-password-123
+          PROWLARR_ADMIN_PASSWORD=ci-prowlarr-password-123
+          DELUGE_ADMIN_PASSWORD=ci-deluge-password-123
           SEERR_ADMIN_EMAIL=integration@example.invalid
           BOOTSTRAP_TIMEOUT=600
           TZ=Etc/UTC

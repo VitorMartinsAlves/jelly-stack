@@ -221,4 +221,10 @@ write_direct_env "$TMP_DIR/symlink.env"
 sed -i 's|^DATA_ROOT=.*|DATA_ROOT=./symlink-root|' "$TMP_DIR/symlink.env"
 expect_fail "shared não segue link para fora da raiz" "$TMP_DIR/symlink.env"
 
+write_direct_env "$TMP_DIR/service-password.env"
+printf 'RADARR_ADMIN_PASSWORD=isolated-password-123\nDELUGE_ADMIN_PASSWORD=\n' >> "$TMP_DIR/service-password.env"
+expect_pass "senhas individuais opcionais" "$TMP_DIR/service-password.env"
+printf 'SONARR_ADMIN_PASSWORD=short\n' >> "$TMP_DIR/service-password.env"
+expect_fail "senha individual curta" "$TMP_DIR/service-password.env"
+
 printf 'Todos os testes de validação de ambiente passaram.\n'

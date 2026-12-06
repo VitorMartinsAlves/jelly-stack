@@ -194,3 +194,7 @@ O GitHub Actions valida:
 - Dependências de inicialização, autenticação, portas em loopback e volumes compartilhados.
 
 A CI valida a configuração e executa uma instalação isolada com containers reais, incluindo uma segunda execução do bootstrap para verificar idempotência. A integração do Internet Archive depende de a definição continuar disponível na versão instalada do Prowlarr.
+
+### Teste VPN real (opcional)
+
+O workflow `VPN live smoke test` é manual e usa os secrets `JELLY_VPN_WIREGUARD_PRIVATE_KEY` e `JELLY_VPN_WIREGUARD_ADDRESSES`, além do provedor e países informados no disparo. Ele verifica a saúde do Gluetun, o namespace compartilhado e a diferença entre IP de saída direto e via túnel. Não é um teste exaustivo de kill switch, IPv6 ou DNS leaks; nenhuma credencial real é necessária no CI normal.

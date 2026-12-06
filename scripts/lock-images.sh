@@ -4,6 +4,9 @@ set -Eeuo pipefail
 umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+[[ "$(id -u)" -eq 0 ]] || { echo "Execute com sudo." >&2; exit 1; }
+exec 9>/run/lock/jelly-stack.lock
+flock -n 9 || { echo "Outra operação já está em andamento." >&2; exit 1; }
 bash scripts/validate-env.sh .env >/dev/null
 mode=direct
 if grep -Eq '^VPN_ENABLED=true[[:space:]]*$' .env; then mode=vpn; fi

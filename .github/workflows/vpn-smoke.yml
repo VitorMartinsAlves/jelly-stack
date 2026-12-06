@@ -1,0 +1,66 @@
+name: VPN live smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Gluetun WireGuard provider
+        required: true
+        default: protonvpn
+      countries:
+        description: VPN server countries
+        required: true
+        default: Netherlands
+permissions:
+  contents: read
+jobs:
+  vpn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      VPN_PROVIDER: ${{ inputs.provider }}
+      VPN_COUNTRIES: ${{ inputs.countries }}
+      WG_KEY: ${{ secrets.JELLY_VPN_WIREGUARD_PRIVATE_KEY }}
+      WG_ADDRESSES: ${{ secrets.JELLY_VPN_WIREGUARD_ADDRESSES }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare isolated VPN environment
+        run: |
+          set -eu
+          umask 077
+          test -n "$WG_KEY"
+          test -n "$WG_ADDRESSES"
+          password="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          {
+            printf 'STACK_ADMIN_PASSWORD=%s\n' "$password"
+            printf 'VPN_ENABLED=true\nVPN_TYPE=wireguard\n'
+            printf 'VPN_SERVICE_PROVIDER=%s\nVPN_SERVER_COUNTRIES=%s\n' "$VPN_PROVIDER" "$VPN_COUNTRIES"
+            printf 'WIREGUARD_PRIVATE_KEY=%s\nWIREGUARD_ADDRESSES=%s\n' "$WG_KEY" "$WG_ADDRESSES"
+            printf 'STORAGE_MODE=split\nDATA_ROOT=./data\n'
+          } > .env
+          bash scripts/validate-env.sh .env
+          mkdir -p config/deluge data/downloads/{incomplete,complete}
+          sudo chown -R 1000:1000 config/deluge data/downloads
+      - name: Start VPN and Deluge only
+        run: |
+          sudo bash scripts/compose.sh up -d deluge
+          sudo docker exec jelly-gluetun /gluetun-entrypoint healthcheck
+      - name: Check shared namespace and actual egress IP
+        run: |
+          set -eu
+          mode="$(docker inspect -f '{{.HostConfig.NetworkMode}}' jelly-deluge)"
+          gateway="$(docker inspect -f '{{.Id}}' jelly-gluetun)"
+          test "$mode" = "container:$gateway"
+          direct="$(curl -4fsS --max-time 20 https://api.ipify.org)"
+          tunneled="$(docker exec jelly-deluge curl -4fsS --max-time 20 https://api.ipify.org)"
+          test -n "$direct"
+          test -n "$tunneled"
+          test "$direct" != "$tunneled"
+          echo "Verified different egress IP through shared Gluetun namespace."
+      - name: Cleanup
+        if: always()
+        run: |
+          if [[ -f .env ]]; then
+            sudo bash scripts/compose.sh down --remove-orphans || true
+          fi
+          rm -f .env
