@@ -8,7 +8,7 @@ x-logging: &default-logging
 
 services:
   deluge-init:
-    image: python:3.12-alpine
+    image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
     container_name: jelly-deluge-init
     entrypoint: ["python3", "/bootstrap/init_deluge.py"]
     environment:
@@ -32,7 +32,7 @@ services:
     logging: *default-logging
 
   deluge:
-    image: lscr.io/linuxserver/deluge:latest
+    image: lscr.io/linuxserver/deluge:latest@sha256:52314116ba684ae5cdcbd380758be2a5f7cc866b4235f44ba7af8ff7c35c42b7
     container_name: jelly-deluge
     environment:
       PUID: ${PUID:-1000}
@@ -69,7 +69,7 @@ services:
     logging: *default-logging
 
   prowlarr:
-    image: lscr.io/linuxserver/prowlarr:latest
+    image: lscr.io/linuxserver/prowlarr:latest@sha256:5411875d60114c4cedeb0a681b531da790b22e1901d7b15563a742dccea6e628
     container_name: jelly-prowlarr
     environment:
       PUID: ${PUID:-1000}
@@ -100,7 +100,7 @@ services:
     logging: *default-logging
 
   radarr:
-    image: lscr.io/linuxserver/radarr:latest
+    image: lscr.io/linuxserver/radarr:latest@sha256:77dff080a4596fc5d13ed3af0753aa34747d7b600b8d7b831b6f5bb9e1cbeb9b
     container_name: jelly-radarr
     environment:
       PUID: ${PUID:-1000}
@@ -138,7 +138,7 @@ services:
     logging: *default-logging
 
   sonarr:
-    image: lscr.io/linuxserver/sonarr:latest
+    image: lscr.io/linuxserver/sonarr:latest@sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535
     container_name: jelly-sonarr
     environment:
       PUID: ${PUID:-1000}
@@ -176,7 +176,7 @@ services:
     logging: *default-logging
 
   jellyfin:
-    image: jellyfin/jellyfin:latest
+    image: jellyfin/jellyfin:latest@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
     container_name: jelly-jellyfin
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
@@ -216,7 +216,7 @@ services:
     logging: *default-logging
 
   seerr:
-    image: ghcr.io/seerr-team/seerr:latest
+    image: ghcr.io/seerr-team/seerr:latest@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
     container_name: jelly-seerr
     user: "1000:1000"
     init: true
@@ -254,7 +254,7 @@ services:
 
   bootstrap:
     profiles: ["bootstrap"]
-    image: python:3.12-alpine
+    image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
     container_name: jelly-bootstrap
     entrypoint: ["python3", "/bootstrap/bootstrap.py"]
     environment:

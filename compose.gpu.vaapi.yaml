@@ -1,0 +1,7 @@
+# Intel QSV/VA-API and AMD VA-API (Linux DRM render node).
+services:
+  jellyfin:
+    devices:
+      - "${JELLYFIN_RENDER_DEVICE:-/dev/dri/renderD128}:/dev/dri/renderD128"
+    group_add:
+      - "${JELLYFIN_RENDER_GID:?Set the host render device GID}"

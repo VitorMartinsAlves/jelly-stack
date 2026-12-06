@@ -65,6 +65,15 @@ DOWNLOADS_PATH="$(resolve_media_path "$DOWNLOADS_PATH" "$DATA_ROOT/downloads")"
 MOVIES_PATH="$(resolve_media_path "$MOVIES_PATH" "$DATA_ROOT/media/movies")"
 TV_PATH="$(resolve_media_path "$TV_PATH" "$DATA_ROOT/media/tv")"
 
+# Check optional hardware before creating or changing persistent directories.
+if [[ "$(read_env JELLYFIN_GPU)" == vaapi ]]; then
+  render_device="$(read_env JELLYFIN_RENDER_DEVICE)"
+  render_device="${render_device:-/dev/dri/renderD128}"
+  [[ -c "$render_device" ]] || fail "GPU render device does not exist: $render_device"
+  [[ "$(stat -c '%g' "$render_device")" == "$(read_env JELLYFIN_RENDER_GID)" ]] ||
+    fail "JELLYFIN_RENDER_GID does not match the host render device group."
+fi
+
 # Faça a validação do Compose antes de criar diretórios ou alterar permissões.
 bash "$ROOT/scripts/compose.sh" config -q >/dev/null
 
