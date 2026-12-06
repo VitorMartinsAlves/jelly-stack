@@ -113,7 +113,7 @@ tv_path="$(read_env TV_PATH)"
 storage_mode="$(read_env STORAGE_MODE)"
 storage_mode="${storage_mode:-auto}"
 case "$storage_mode" in
-  auto) if [[ -z "$downloads_path$movies_path$tv_path" ]]; then storage_mode=shared; else storage_mode=split; fi ;;
+  auto) if [[ -z "$downloads_path$movies_path$tv_path" ]]; then storage_mode="shared"; else storage_mode="split"; fi ;;
   shared) [[ -z "$downloads_path$movies_path$tv_path" ]] || fail "STORAGE_MODE=shared exige caminhos individuais vazios." ;;
   split) ;;
   *) fail "STORAGE_MODE deve ser auto, shared ou split." ;;

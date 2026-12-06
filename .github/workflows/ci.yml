@@ -122,7 +122,7 @@ jobs:
           TZ=Etc/UTC
           PUID=1000
           PGID=1000
-          DATA_ROOT=./data
+          DATA_ROOT=/mnt/jelly-data
           STORAGE_MODE=shared
           WEB_BIND_IP=127.0.0.1
           VPN_ENABLED=false
@@ -225,6 +225,10 @@ jobs:
         run: |
           echo "=== Container status ==="
           sudo bash ./scripts/compose.sh ps --all || true
+          echo "=== Data mounts and paths ==="
+          sudo docker inspect --format '{{range .Mounts}}{{println .Source .Destination}}{{end}}' jelly-radarr || true
+          sudo ls -ld /mnt/jelly-data /mnt/jelly-data/media /mnt/jelly-data/media/movies || true
+          sudo bash scripts/compose.sh exec -T --user 1000:1000 radarr ls -ld /data /data/media /data/media/movies || true
           echo "=== Radarr logs ==="
           sudo bash ./scripts/compose.sh logs --no-color --tail=200 radarr || true
           echo "=== Prowlarr logs ==="

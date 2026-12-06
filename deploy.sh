@@ -78,6 +78,12 @@ mkdir -p \
   "$ROOT/backups"
 chmod 700 "$ROOT/backups"
 
+# Explicitly prepare the shared mount root and its media parent. Never chmod
+# an existing DATA_ROOT (it may be a pre-existing disk mount).
+if [[ -z "$(read_env DOWNLOADS_PATH)$(read_env MOVIES_PATH)$(read_env TV_PATH)" ]]; then
+  mkdir -p -- "$(dirname "$DOWNLOADS_PATH")" "$(dirname "$MOVIES_PATH")"
+fi
+
 # Cria e ajusta somente os diretórios usados pela stack. Não faz chown recursivo
 # na biblioteca: os caminhos configuráveis podem apontar para discos com arquivos existentes.
 for dir in \
@@ -154,6 +160,15 @@ if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null 2>"$compo
   bash "$ROOT/scripts/compose.sh" logs --no-color --tail=100 deluge-init >&2 || true
   fail "Falha ao iniciar os serviços Docker. O log do deluge-init foi exibido acima."
 fi
+
+# Verify the real mount paths from the app user before issuing API writes.
+for service in radarr sonarr; do
+  if [[ "$service" == radarr ]]; then library=/data/media/movies; else library=/data/media/tv; fi
+  if ! bash "$ROOT/scripts/compose.sh" exec -T --user "$PUID:$PGID" "$service" sh -c 'test -d "$1" && test -w "$1" && test -d /data/downloads && test -w /data/downloads' sh "$library"; then
+    bash "$ROOT/scripts/compose.sh" exec -T "$service" ls -ld /data /data/media "$library" /data/downloads >&2 || true
+    fail "Mount ou permissão inválida em $service: $library."
+  fi
+done
 
 if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps bootstrap \
   >"$bootstrap_stdout" 2>"$bootstrap_stderr"; then

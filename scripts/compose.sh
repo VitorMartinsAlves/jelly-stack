@@ -30,9 +30,9 @@ storage_mode="$(read_env STORAGE_MODE)"
 storage_mode="${storage_mode:-auto}"
 if [[ "$storage_mode" == auto ]]; then
   if [[ -z "$(read_env DOWNLOADS_PATH)$(read_env MOVIES_PATH)$(read_env TV_PATH)" ]]; then
-    storage_mode=shared
+    storage_mode="shared"
   else
-    storage_mode=split
+    storage_mode="split"
   fi
 fi
 vpn_enabled="${vpn_enabled:-false}"
