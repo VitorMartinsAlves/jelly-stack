@@ -278,7 +278,7 @@ The deployment scripts target Linux and require Linux-style permissions and host
 
 ## Testing and contributing
 
-The [CI workflow](.github/workflows/ci.yml) checks shell syntax, ShellCheck, environment validation, Python unit tests, direct/VPN and shared/split Compose rendering, and an isolated installation using real containers. It also exercises hardlinks, healthchecks, repeated provisioning, updates and restoration.
+The [CI workflow](.github/workflows/ci.yml) checks shell syntax, ShellCheck, environment validation, Python unit tests, direct/VPN and shared/split Compose rendering, and an isolated installation using real containers. It also exercises hardlinks, healthchecks, repeated provisioning, updates, manual restoration and automatic recovery from an intentionally failed bootstrap.
 
 A separate, manually triggered [VPN smoke test](.github/workflows/vpn-smoke.yml) requires repository secrets for WireGuard. It checks the gateway, shared namespace and egress IP; it is not a comprehensive kill-switch, IPv6 or DNS leak test.
 
