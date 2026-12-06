@@ -14,6 +14,23 @@ SCRIPT = Path(__file__).resolve().parents[1] / "bootstrap" / "init_deluge.py"
 
 
 class DelugeInitTests(unittest.TestCase):
+    def test_does_not_follow_predictable_temp_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp)
+            victim = config / "unrelated.txt"
+            victim.write_text("preserve me", encoding="utf-8")
+            (config / "web.conf.tmp").symlink_to(victim)
+            env = os.environ.copy()
+            env.update(STACK_ADMIN_PASSWORD="unit-test-password",
+                       PUID=str(os.getuid()), PGID=str(os.getgid()),
+                       DELUGE_CONFIG_DIR=str(config))
+            result = subprocess.run([sys.executable, str(SCRIPT)], env=env,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(victim.read_text(encoding="utf-8"), "preserve me")
+            self.assertEqual((config / "web.conf").stat().st_mode & 0o777, 0o600)
+
+
     def test_seeds_credentials_paths_and_preserves_existing_configuration(self):
         with tempfile.TemporaryDirectory() as temp:
             config = Path(temp)

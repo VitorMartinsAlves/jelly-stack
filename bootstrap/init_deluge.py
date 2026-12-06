@@ -8,22 +8,35 @@ import json
 import os
 import secrets
 import stat
+import tempfile
 from pathlib import Path
+
+
+def atomic_write(path: Path, payload: str, mode: int, uid: int, gid: int) -> None:
+    """Write via a private, unique file; never follow predictable .tmp symlinks."""
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            os.fchown(handle.fileno(), uid, gid)
+            os.fchmod(handle.fileno(), mode)
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def write_deluge_config(path: Path, values: dict) -> bool:
     if path.exists():
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
     payload = json.dumps({"file": 1, "format": 1}) + "\n"
     payload += json.dumps(values, sort_keys=True) + "\n"
-    temporary.write_text(payload, encoding="utf-8")
-    os.chmod(temporary, 0o600)
     uid = int(os.environ.get("PUID", "1000"))
     gid = int(os.environ.get("PGID", "1000"))
-    os.chown(temporary, uid, gid)
-    temporary.replace(path)
+    atomic_write(path, payload, 0o600, uid, gid)
     return True
 
 
@@ -89,12 +102,8 @@ def migrate_legacy_core_config(path: Path) -> bool:
     )
 
     metadata = path.stat()
-    temporary = path.with_suffix(path.suffix + ".tmp")
     payload = json.dumps(header, sort_keys=True) + "\n" + json.dumps(settings, sort_keys=True) + "\n"
-    temporary.write_text(payload, encoding="utf-8")
-    os.chmod(temporary, stat.S_IMODE(metadata.st_mode))
-    os.chown(temporary, metadata.st_uid, metadata.st_gid)
-    temporary.replace(path)
+    atomic_write(path, payload, stat.S_IMODE(metadata.st_mode), metadata.st_uid, metadata.st_gid)
     return True
 
 

@@ -428,7 +428,10 @@ class SeerrIntegrationTests(unittest.TestCase):
                 }
             if path == "/settings/sonarr/test":
                 return {
-                    "profiles": [{"id": 2, "name": "Any"}],
+                    "profiles": [
+                        {"id": 2, "name": "Any"},
+                        {"id": 42, "name": "Português (Brasil) - 1080p"},
+                    ],
                     "rootFolders": [{"path": "/data/media/tv"}],
                     "languageProfiles": [{"id": 1, "name": "English"}],
                 }
@@ -479,6 +482,7 @@ class SeerrIntegrationTests(unittest.TestCase):
         self.assertEqual(sonarr_create["activeDirectory"], "/data/media/tv")
         self.assertFalse(sonarr_create["preventSearch"])
         self.assertEqual(sonarr_create["name"], "Sonarr (Jelly Stack)")
+        self.assertEqual(sonarr_create["activeProfileId"], 42)
         self.assertEqual(sonarr_create["activeLanguageProfileId"], 1)
         self.assertFalse(sonarr_create["isDefault"])
 

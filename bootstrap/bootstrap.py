@@ -39,7 +39,8 @@ class ApiError(RuntimeError):
 class Api:
     def __init__(self, base: str, cookie_jar: http.cookiejar.CookieJar | None = None):
         self.base = base.rstrip("/")
-        handlers: list[Any] = []
+        # All endpoints are internal Docker services; never inherit host proxies.
+        handlers: list[Any] = [urllib.request.ProxyHandler({})]
         if cookie_jar is not None:
             handlers.append(urllib.request.HTTPCookieProcessor(cookie_jar))
         self.opener = urllib.request.build_opener(*handlers)
@@ -70,8 +71,11 @@ class Api:
                 if not raw:
                     return None
                 content_type = response.headers.get("Content-Type", "")
-                if "json" in content_type.lower() or raw[:1] in (b"{", b"["):
-                    return json.loads(raw.decode("utf-8"))
+                if "json" in content_type.lower() or raw.lstrip()[:1] in (b"{", b"["):
+                    try:
+                        return json.loads(raw.decode("utf-8"))
+                    except (ValueError, UnicodeError):
+                        raise ApiError(f"{method} {path} returned invalid JSON") from None
                 return raw.decode("utf-8", errors="replace")
         except urllib.error.HTTPError as error:
             # Do not echo response bodies: upstream errors can contain API keys or credentials.
@@ -494,7 +498,8 @@ def ensure_internet_archive_indexer(prowlarr: Api) -> None:
         None,
     )
     if schema is None:
-        raise ApiError("Prowlarr does not expose the Internet Archive indexer schema")
+        print("AVISO: definição opcional do Internet Archive indisponível no Prowlarr.", file=sys.stderr)
+        return
 
     schema.update({
         "name": "Internet Archive (Public Domain)",
@@ -505,15 +510,15 @@ def ensure_internet_archive_indexer(prowlarr: Api) -> None:
     # network. A failed live test must not block the rest of the media stack.
     try:
         arr_request(prowlarr, "/indexer/test", "POST", schema)
+        arr_request(prowlarr, "/indexer", "POST", schema)
     except ApiError as error:
         print(
             "AVISO: Internet Archive não foi adicionado porque o teste do "
-            f"Prowlarr falhou: {error}",
+            f"Prowlarr ou a criação falhou: {error}",
             file=sys.stderr,
         )
         return
 
-    arr_request(prowlarr, "/indexer", "POST", schema)
 
 
 def ensure_prowlarr_apps(prowlarr: Api, prowlarr_key: str, radarr_key: str, sonarr_key: str):
@@ -813,7 +818,7 @@ def configure_seerr(seerr: Api, radarr_key: str, sonarr_key: str) -> None:
             "POST",
             {"hostname": "sonarr", "port": 8989, "apiKey": sonarr_key, "useSsl": False, "baseUrl": ""},
         )
-        profile = first_profile(test)
+        profile = preferred_profile(test, "Português (Brasil) - 1080p")
         active_directory = first_root_folder(test, "/data/media/tv")
         payload: dict[str, Any] = {
             "name": unique_resource_name("Sonarr", sonarr_instances),

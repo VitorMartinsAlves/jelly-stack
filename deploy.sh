@@ -131,7 +131,7 @@ pull_images_with_retry() {
       return 1
     fi
 
-    printf 'AVISO: registry temporariamente indisponível (tentativa %d/%d). Nova tentativa em %ds.\\n' \
+    printf 'AVISO: registry temporariamente indisponível (tentativa %d/%d). Nova tentativa em %ds.\n' \
       "$attempt" "$max_attempts" "$delay" >&2
     sleep "$delay"
     attempt=$((attempt + 1))
@@ -160,6 +160,9 @@ if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps boot
   cat "$bootstrap_stderr" >&2
   fail "A configuração automática falhou. Consulte os erros acima."
 fi
+
+# Preserve warnings even when provisioning succeeds (stdout remains credentials only).
+cat "$bootstrap_stderr" >&2
 
 grep -E '^(Jellyfin|Radarr|Sonarr|Prowlarr|Seerr|Deluge): ' \
   "$bootstrap_stdout" >"$credentials_output" || true

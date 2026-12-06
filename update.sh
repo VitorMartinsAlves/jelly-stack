@@ -22,7 +22,7 @@ docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuá
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env"
 
 # Impede que variáveis exportadas no shell sobreponham os valores do arquivo .env.
-unset TZ PUID PGID DATA_ROOT WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
+unset TZ PUID PGID DATA_ROOT DOWNLOADS_PATH MOVIES_PATH TV_PATH WEB_BIND_IP VPN_ENABLED VPN_SERVICE_PROVIDER VPN_TYPE VPN_SERVER_COUNTRIES \
   WIREGUARD_PRIVATE_KEY WIREGUARD_ADDRESSES OPENVPN_USER OPENVPN_PASSWORD OPENVPN_PROTOCOL \
   STACK_ADMIN_USERNAME STACK_ADMIN_PASSWORD BOOTSTRAP_TIMEOUT \
   COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
@@ -43,6 +43,8 @@ DATA_PATH="$(realpath -m -- "$DATA_PATH")"
 [[ "$DATA_PATH" != "/" ]] || fail "DATA_ROOT não pode ser o diretório raiz do sistema."
 
 bash "$ROOT/scripts/compose.sh" config -q
+# Pull before downtime; registry failures leave running services untouched.
+bash "$ROOT/scripts/compose.sh" --parallel 1 pull
 mkdir -p backups
 chmod 700 backups
 
@@ -68,7 +70,6 @@ trap - EXIT
 
 find backups -type f -name 'config-*.tar.gz' -mtime +21 -delete
 
-bash "$ROOT/scripts/compose.sh" pull
 bash "$ROOT/scripts/compose.sh" up -d --remove-orphans
 
 # Reconcile service integrations after image or environment updates. Credentials
@@ -80,6 +81,7 @@ if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps boot
   cat "$bootstrap_stderr" >&2
   fail "A stack foi atualizada, mas o bootstrap de integrações falhou. O backup está em $BACKUP."
 fi
+cat "$bootstrap_stderr" >&2
 
 bash "$ROOT/scripts/compose.sh" ps
 

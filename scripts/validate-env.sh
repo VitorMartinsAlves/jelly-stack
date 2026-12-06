@@ -24,6 +24,17 @@ if ! awk '
     }
     key = $0
     sub(/=.*/, "", key)
+    value = substr($0, length(key) + 2)
+    # The shell scripts read literal values, whereas Compose interprets quotes,
+    # interpolation, whitespace and inline comments. Reject ambiguous input.
+    if (key ~ /^COMPOSE_/) {
+      printf "ERRO: linha %d: variáveis COMPOSE_* não são permitidas.\n", NR > "/dev/stderr"
+      exit 1
+    }
+    if (value ~ /^[[:space:]"\047]/ || value ~ /[[:space:]]$/ || value ~ /[[:space:]]#/ || index(value, "$")) {
+      printf "ERRO: linha %d: use valor literal sem aspas iniciais, interpolação, espaços nas bordas ou comentário inline.\n", NR > "/dev/stderr"
+      exit 1
+    }
     if (seen[key]++) {
       printf "ERRO: chave duplicada no arquivo de ambiente: %s\n", key > "/dev/stderr"
       exit 1
@@ -104,8 +115,8 @@ stack_username="${stack_username:-admin}"
 [[ -n "$stack_username" && "$stack_username" != *[[:space:]]* ]] || fail "STACK_ADMIN_USERNAME deve ser um nome sem espaços."
 [[ -n "$stack_password" && "$stack_password" != "CHANGE_ME" && ${#stack_password} -ge 10 ]] || fail "STACK_ADMIN_PASSWORD deve conter pelo menos 10 caracteres e não pode ser CHANGE_ME."
 bootstrap_timeout="${bootstrap_timeout:-600}"
-if [[ ! "$bootstrap_timeout" =~ ^[0-9]+$ ]] ||
-   (( bootstrap_timeout < 60 || bootstrap_timeout > 3600 )); then
+if [[ ! "$bootstrap_timeout" =~ ^[1-9][0-9]{1,3}$ ]] ||
+   (( 10#$bootstrap_timeout < 60 || 10#$bootstrap_timeout > 3600 )); then
   fail "BOOTSTRAP_TIMEOUT deve ser um inteiro entre 60 e 3600 segundos."
 fi
 
@@ -148,10 +159,28 @@ validate_optional_path() {
   fi
   resolved="$(realpath -m -- "$resolved")"
   [[ "$resolved" != "/" ]] || fail "$key não pode resolver para o diretório raiz do sistema."
+  printf '%s' "$resolved"
 }
 
-validate_optional_path DOWNLOADS_PATH "$downloads_path" "$data_root/downloads"
-validate_optional_path MOVIES_PATH "$movies_path" "$data_root/media/movies"
-validate_optional_path TV_PATH "$tv_path" "$data_root/media/tv"
+downloads_resolved="$(validate_optional_path DOWNLOADS_PATH "$downloads_path" "$data_root/downloads")"
+movies_resolved="$(validate_optional_path MOVIES_PATH "$movies_path" "$data_root/media/movies")"
+tv_resolved="$(validate_optional_path TV_PATH "$tv_path" "$data_root/media/tv")"
+
+overlap() {
+  [[ "$1" == "$2" || "$1" == "$2/"* || "$2" == "$1/"* ]]
+}
+
+if overlap "$downloads_resolved" "$movies_resolved" ||
+   overlap "$downloads_resolved" "$tv_resolved" ||
+   overlap "$movies_resolved" "$tv_resolved"; then
+  fail "As pastas de downloads, filmes e séries devem ser distintas e não podem estar contidas umas nas outras."
+fi
+for media_path in "$downloads_resolved" "$movies_resolved" "$tv_resolved"; do
+  for protected in config backups bootstrap scripts tests .git .github; do
+    if overlap "$media_path" "$(realpath -m -- "$env_dir/$protected")"; then
+      fail "Caminho de mídia conflita com um diretório interno da stack."
+    fi
+  done
+done
 
 printf 'Configuração de ambiente válida. VPN_ENABLED=%s\n' "$vpn_enabled"
