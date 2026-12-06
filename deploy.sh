@@ -78,10 +78,20 @@ mkdir -p \
   "$ROOT/backups"
 chmod 700 "$ROOT/backups"
 
-# Explicitly prepare the shared mount root and its media parent. Never chmod
-# an existing DATA_ROOT (it may be a pre-existing disk mount).
+# umask 077 protects secrets, but newly created shared data parents must
+# be traversable by the container UID/GID. Do not chmod custom existing disks.
 if [[ -z "$(read_env DOWNLOADS_PATH)$(read_env MOVIES_PATH)$(read_env TV_PATH)" ]]; then
-  mkdir -p -- "$(dirname "$DOWNLOADS_PATH")" "$(dirname "$MOVIES_PATH")"
+  for parent in "$(dirname "$DOWNLOADS_PATH")" "$(dirname "$MOVIES_PATH")"; do
+    if [[ ! -d "$parent" ]]; then
+      install -d -o 0 -g "$PGID" -m 0750 -- "$parent"
+    elif [[ "$parent" == "$ROOT/data" || "$parent" == "$ROOT/data/media" ]] &&
+         [[ "$(stat -c '%u:%g:%a' -- "$parent")" == 0:0:700 ]]; then
+      # Migrate the exact private parent permissions created by old deploys
+      # only inside the default stack-managed data directory.
+      chgrp -- "$PGID" "$parent"
+      chmod g+rx -- "$parent"
+    fi
+  done
 fi
 
 # Cria e ajusta somente os diretórios usados pela stack. Não faz chown recursivo
@@ -166,7 +176,7 @@ for service in radarr sonarr; do
   if [[ "$service" == radarr ]]; then library=/data/media/movies; else library=/data/media/tv; fi
   if ! bash "$ROOT/scripts/compose.sh" exec -T --user "$PUID:$PGID" "$service" sh -c 'test -d "$1" && test -w "$1" && test -d /data/downloads && test -w /data/downloads' sh "$library"; then
     bash "$ROOT/scripts/compose.sh" exec -T "$service" ls -ld /data /data/media "$library" /data/downloads >&2 || true
-    fail "Mount ou permissão inválida em $service: $library."
+    fail "Mount ou permissão inválida em $service: $library. Verifique leitura/travessia de DATA_ROOT e DATA_ROOT/media pelo PUID/PGID; discos existentes não são alterados automaticamente."
   fi
 done
 

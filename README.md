@@ -198,3 +198,5 @@ A CI valida a configuração e executa uma instalação isolada com containers r
 ### Teste VPN real (opcional)
 
 O workflow `VPN live smoke test` é manual e usa os secrets `JELLY_VPN_WIREGUARD_PRIVATE_KEY` e `JELLY_VPN_WIREGUARD_ADDRESSES`, além do provedor e países informados no disparo. Ele verifica a saúde do Gluetun, o namespace compartilhado e a diferença entre IP de saída direto e via túnel. Não é um teste exaustivo de kill switch, IPv6 ou DNS leaks; nenhuma credencial real é necessária no CI normal.
+
+No modo shared, o usuário/grupo PUID/PGID precisa atravessar DATA_ROOT e DATA_ROOT/media. O deploy cria novos diretórios-pai com acesso ao grupo e corrige permissões 0700 root:root somente nos pais padrão ./data e ./data/media legados. Para discos personalizados já existentes, ajuste a permissão de travessia pelo grupo/ACL sem aplicar chmod ou chown recursivo na biblioteca.
