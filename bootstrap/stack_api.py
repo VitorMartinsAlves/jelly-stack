@@ -10,7 +10,9 @@ from typing import Any
 
 
 class ApiError(RuntimeError):
-    pass
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 class Api:
@@ -57,7 +59,7 @@ class Api:
         except urllib.error.HTTPError as error:
             # Do not echo response bodies: upstream errors can contain API keys or credentials.
             error.close()
-            raise ApiError(f"{method} {path} returned HTTP {error.code}") from None
+            raise ApiError(f"{method} {path} returned HTTP {error.code}", status=error.code) from None
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             raise ApiError(f"{method} {path} could not connect: {error}") from None
 

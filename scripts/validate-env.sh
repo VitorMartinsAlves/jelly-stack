@@ -127,6 +127,19 @@ for key in RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD D
   [[ -z "$value" || ( "$value" != CHANGE_ME && "${#value}" -ge 10 ) ]] ||
     fail "$key deve ficar vazia ou ter pelo menos 10 caracteres."
 done
+media_language="$(read_env MEDIA_LANGUAGE)"
+case "${media_language:-pt-BR}" in
+  pt-BR|default) ;;
+  *) fail "MEDIA_LANGUAGE must be pt-BR or default." ;;
+esac
+for key in JELLYFIN_UI_CULTURE JELLYFIN_METADATA_LANGUAGE; do
+  value="$(read_env "$key")"
+  [[ -z "$value" || "$value" =~ ^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$ ]] ||
+    fail "$key must be a language tag."
+done
+value="$(read_env JELLYFIN_METADATA_COUNTRY)"
+[[ -z "$value" || "$value" =~ ^[A-Z]{2}$ ]] ||
+  fail "JELLYFIN_METADATA_COUNTRY must be a two-letter uppercase country code."
 bootstrap_timeout="${bootstrap_timeout:-600}"
 if [[ ! "$bootstrap_timeout" =~ ^[1-9][0-9]{1,3}$ ]] ||
    (( 10#$bootstrap_timeout < 60 || 10#$bootstrap_timeout > 3600 )); then

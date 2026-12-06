@@ -141,7 +141,7 @@ For private LAN or Tailscale access, set `WEB_BIND_IP` to the corresponding serv
 | Prowlarr | Radarr/Sonarr application connections and indexer synchronization |
 | Deluge | WebUI password initialization, download paths, Label plugin and application categories |
 
-The bootstrap also creates Brazilian Portuguese 1080p and 4K profiles, including a Portuguese audio custom format in Sonarr. New local Seerr instances prefer the Portuguese 1080p profile when available. **For English or other languages, select or create an appropriate quality and language profile in Radarr/Sonarr and configure it as your default in Seerr.** Existing user profiles are not automatically replaced. Language detection depends on release metadata and the applications' own capabilities.
+By default, the bootstrap creates Brazilian Portuguese 1080p and 4K profiles, including a Portuguese audio custom format in Sonarr. Set `MEDIA_LANGUAGE=default` to retain the native Arr profiles instead, and `DEFAULT_QUALITY_PROFILE` to the name of a profile for new Seerr connections. Configure `JELLYFIN_UI_CULTURE`, `JELLYFIN_METADATA_COUNTRY` and `JELLYFIN_METADATA_LANGUAGE` for fresh Jellyfin installations (for example, `en-US`, `US`, `en`). Existing Seerr profiles and Jellyfin locale settings are preserved. Existing user profiles are not automatically replaced. Language detection depends on release metadata and the applications' own capabilities.
 
 ## Configuration
 
@@ -271,7 +271,7 @@ Check the indexer configuration, supported categories, selected quality/language
 Check whether Radarr/Sonarr use the shared data mount, whether the files reside on one filesystem, and whether the applications are configured to use hardlinks. Split mounts can require copies.
 
 **Is the stack fully configured for English media?**  
-The current automatic profiles prioritize Brazilian Portuguese. Select a suitable profile in Seerr and its connected Arr applications for English or another language.
+Set `MEDIA_LANGUAGE=default`, choose the desired Jellyfin locale/metadata settings, and set `DEFAULT_QUALITY_PROFILE` to a native or existing Arr profile. For existing Seerr connections, change the selected profile in Seerr itself.
 
 **Can I run it on Windows or macOS?**  
 The deployment scripts target Linux and require Linux-style permissions and host utilities. Native Windows and macOS deployments are not tested.

@@ -194,6 +194,41 @@ class JellyfinStartupTests(unittest.TestCase):
         self.assertEqual(configuration["PreferredMetadataLanguage"], "pt-BR")
 
 
+    def test_initialized_server_with_stale_wizard_flag_authenticates_without_reset(self):
+        class ExistingJellyfin(self.FakeJellyfin):
+            def request(self, path, method="GET", data=None, headers=None, params=None):
+                if path == "/Startup/User":
+                    self.calls.append((path, method, data))
+                    raise MODULE.ApiError("startup endpoint closed", status=401)
+                return super().request(path, method, data, headers, params)
+
+        fake = ExistingJellyfin()
+        original_api = MODULE.Api
+        try:
+            MODULE.Api = lambda *_args, **_kwargs: fake
+            self.assertEqual(MODULE.ensure_jellyfin(), ("token", "user-id"))
+        finally:
+            MODULE.Api = original_api
+        self.assertFalse(any(path.startswith("/Startup/") and method == "POST"
+                             for path, method, _ in fake.calls))
+
+    def test_initialized_server_skips_startup_endpoints(self):
+        class ExistingJellyfin(self.FakeJellyfin):
+            def request(self, path, method="GET", data=None, headers=None, params=None):
+                if path == "/System/Info/Public":
+                    return {"StartupWizardCompleted": True}
+                return super().request(path, method, data, headers, params)
+
+        fake = ExistingJellyfin()
+        original_api = MODULE.Api
+        try:
+            MODULE.Api = lambda *_args, **_kwargs: fake
+            MODULE.ensure_jellyfin()
+        finally:
+            MODULE.Api = original_api
+        self.assertFalse(any(path.startswith("/Startup/") for path, _, _ in fake.calls))
+
+
 class RadarrLanguageProfileTests(unittest.TestCase):
     class FakeRadarr:
         def __init__(self):
