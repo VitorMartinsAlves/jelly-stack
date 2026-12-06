@@ -45,7 +45,8 @@ def seed(root, values):
             content = ("[LegalNotice]\nAccepted=true\n\n[Preferences]\n"
                        "WebUI\\Username=admin\n"
                        'WebUI\\Password_PBKDF2="@ByteArray(' + qbit_hash(password) + ')"\n'
-                       "WebUI\\LocalHostAuth=true\nWebUI\\AuthSubnetWhitelistEnabled=false\n")
+                       "WebUI\\LocalHostAuth=true\nWebUI\\AuthSubnetWhitelistEnabled=false\n"
+                       "WebUI\\Address=*\nWebUI\\ServerDomains=*\nConnection\\UPnP=false\n")
             create(path, content, uid, gid)
     if values.get("BAZARR_AUTO_CONFIGURE") == "true":
         password = values.get("BAZARR_ADMIN_PASSWORD") or shared

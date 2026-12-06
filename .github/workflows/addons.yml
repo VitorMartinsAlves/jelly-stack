@@ -12,7 +12,21 @@ on:
       - '.github/workflows/addons.yml'
 permissions:
   contents: read
+concurrency:
+  group: addons-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  image-digests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Resolve registry manifest digests
+        run: |
+          for image in lscr.io/linuxserver/bazarr:latest lscr.io/linuxserver/qbittorrent:latest qmcgaw/gluetun:latest; do
+            digest="$(docker buildx imagetools inspect "$image" | awk '$1=="Digest:" && !seen {print $2; seen=1}')"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s@%s\n' "$image" "$digest"
+          done
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 30

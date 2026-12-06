@@ -38,11 +38,21 @@ def configure_qbittorrent(password, host, wait_until):
     headers = {"Referer": f"http://{host}:8080/"}
 
     def login():
-        response = api.form("/auth/login", {"username": "admin", "password": password}, headers)
-        return True if response == "Ok." else None
+        # Older qBittorrent returns "Ok."; newer releases may return an empty
+        # successful body. Verify access to the protected endpoint instead.
+        try:
+            response = api.form("/auth/login", {"username": "admin", "password": password}, headers)
+            if isinstance(response, str) and response.strip().lower() == "fails.":
+                return False
+            return api.request("/app/preferences", headers=headers)
+        except ApiError as error:
+            if error.status in (401, 403):
+                return False
+            raise
 
-    wait_until("qBittorrent authenticated Web API", login)
-    preferences = api.request("/app/preferences", headers=headers)
+    preferences = wait_until("qBittorrent authenticated Web API", login)
+    if preferences is False:
+        raise ApiError("qBittorrent authentication failed. Verify the existing admin password before retrying.")
     if not isinstance(preferences, dict):
         raise ApiError("Unexpected qBittorrent preferences response")
     expected = {"save_path": "/data/downloads/complete", "temp_path": "/data/downloads/incomplete",
