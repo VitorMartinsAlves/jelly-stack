@@ -71,6 +71,8 @@ Seerr handles requests, Radarr and Sonarr manage the libraries, Prowlarr synchro
 
 ## Quick start
 
+For guided first-install configuration on a Linux terminal, run `python3 scripts/setup.py` after cloning. The wizard never overwrites an existing `.env`. See [advanced operations](docs/advanced.md) for optional GPU support and backup retention.
+
 ### Requirements
 
 - Linux host with Docker Engine and Docker Compose **2.24.4+** recommended (required for shared storage or VPN mode).
@@ -254,7 +256,7 @@ Use the Compose wrapper so the correct storage mode, VPN mode and local image lo
 - The Jellyfin cache is excluded. Keep a separate backup of valuable media.
 - Retain the local `jelly-stack-rollback/*` image tags needed for restoration. Do not indiscriminately prune Docker images.
 - Snapshots and rollback images currently require manual retention management.
-- Image locking is opt-in; without a lock, upstream image tags remain mutable. Renovate configuration is included for dependency PRs when the service is installed.
+- The core application and Python images are pinned by digest from a passing direct-mode integration run. Upgrade the Git checkout to obtain new tested defaults; an existing local image lock takes precedence. Optional Gluetun is not yet pinned to a live-tested version. Renovate configuration is included for dependency PRs when the service is installed.
 
 ## FAQ
 

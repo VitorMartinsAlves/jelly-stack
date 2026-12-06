@@ -1,0 +1,33 @@
+name: ARM64 integration
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'compose*.yaml'
+      - 'bootstrap/**'
+      - 'scripts/**'
+      - 'deploy.sh'
+      - '.github/workflows/arm64.yml'
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure isolated ARM64 test
+        run: |
+          cp .env.example .env
+          sed -i 's|^DATA_ROOT=.*|DATA_ROOT=/mnt/jelly-arm64|' .env
+          sed -i 's/^STACK_ADMIN_PASSWORD=.*/STACK_ADMIN_PASSWORD=ci-arm64-test-password-123/' .env
+      - name: Deploy and verify bootstrap
+        run: |
+          sudo bash deploy.sh > "$RUNNER_TEMP/arm64.log" 2>&1 || { cat "$RUNNER_TEMP/arm64.log"; exit 1; }
+          sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
+          sudo bash scripts/compose.sh ps
+      - name: Cleanup
+        if: always()
+        run: sudo bash scripts/compose.sh down --remove-orphans || true

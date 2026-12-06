@@ -26,6 +26,8 @@ read_env() {
 }
 
 vpn_enabled="$(read_env VPN_ENABLED)"
+gpu_mode="$(read_env JELLYFIN_GPU)"
+gpu_mode="${gpu_mode:-none}"
 storage_mode="$(read_env STORAGE_MODE)"
 storage_mode="${storage_mode:-auto}"
 if [[ "$storage_mode" == auto ]]; then
@@ -44,6 +46,7 @@ unset TZ PUID PGID STORAGE_MODE DATA_ROOT DOWNLOADS_PATH MOVIES_PATH TV_PATH WEB
   STACK_ADMIN_USERNAME STACK_ADMIN_PASSWORD SEERR_ADMIN_EMAIL BOOTSTRAP_TIMEOUT \
   RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD DELUGE_ADMIN_PASSWORD \
   JELLYFIN_UI_CULTURE JELLYFIN_METADATA_COUNTRY JELLYFIN_METADATA_LANGUAGE MEDIA_LANGUAGE DEFAULT_QUALITY_PROFILE \
+  JELLYFIN_GPU JELLYFIN_RENDER_DEVICE JELLYFIN_RENDER_GID \
   COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE
 
 compose_args=(--env-file "$ROOT/.env" -f "$ROOT/compose.yaml")
@@ -67,6 +70,12 @@ if [[ "$vpn_enabled" == true ]]; then
   [[ -f "$ROOT/compose.vpn.yaml" ]] || fail "compose.vpn.yaml não encontrado."
   compose_args+=(-f "$ROOT/compose.vpn.yaml")
 fi
+
+case "$gpu_mode" in
+  none) ;;
+  vaapi|nvidia) compose_args+=(-f "$ROOT/compose.gpu.$gpu_mode.yaml") ;;
+  *) fail "JELLYFIN_GPU must be none, vaapi or nvidia." ;;
+esac
 
 if [[ "${JELLY_SKIP_IMAGE_LOCK:-0}" != 1 ]]; then
   mode=direct

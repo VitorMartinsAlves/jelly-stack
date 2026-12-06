@@ -127,6 +127,20 @@ for key in RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD D
   [[ -z "$value" || ( "$value" != CHANGE_ME && "${#value}" -ge 10 ) ]] ||
     fail "$key deve ficar vazia ou ter pelo menos 10 caracteres."
 done
+gpu_mode="$(read_env JELLYFIN_GPU)"
+gpu_mode="${gpu_mode:-none}"
+case "$gpu_mode" in
+  none|nvidia) ;;
+  vaapi)
+    render_device="$(read_env JELLYFIN_RENDER_DEVICE)"
+    render_device="${render_device:-/dev/dri/renderD128}"
+    [[ "$render_device" =~ ^/dev/dri/renderD[0-9]+$ ]] ||
+      fail "JELLYFIN_RENDER_DEVICE must be a DRM render node."
+    render_gid="$(read_env JELLYFIN_RENDER_GID)"
+    valid_id "$render_gid" || fail "JELLYFIN_RENDER_GID must be the numeric host device group."
+    ;;
+  *) fail "JELLYFIN_GPU must be none, vaapi or nvidia." ;;
+esac
 media_language="$(read_env MEDIA_LANGUAGE)"
 case "${media_language:-pt-BR}" in
   pt-BR|default) ;;
