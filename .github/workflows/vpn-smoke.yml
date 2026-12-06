@@ -15,7 +15,7 @@ permissions:
 jobs:
   vpn:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     env:
       VPN_PROVIDER: ${{ inputs.provider }}
       VPN_COUNTRIES: ${{ inputs.countries }}
@@ -36,14 +36,14 @@ jobs:
             printf 'VPN_ENABLED=true\nVPN_TYPE=wireguard\n'
             printf 'VPN_SERVICE_PROVIDER=%s\nVPN_SERVER_COUNTRIES=%s\n' "$VPN_PROVIDER" "$VPN_COUNTRIES"
             printf 'WIREGUARD_PRIVATE_KEY=%s\nWIREGUARD_ADDRESSES=%s\n' "$WG_KEY" "$WG_ADDRESSES"
-            printf 'STORAGE_MODE=split\nDATA_ROOT=./data\n'
+            printf 'STORAGE_MODE=split\nDATA_ROOT=./data\nQBITTORRENT_ENABLED=true\n'
           } > .env
           bash scripts/validate-env.sh .env
-          mkdir -p config/deluge data/downloads/{incomplete,complete}
-          sudo chown -R 1000:1000 config/deluge data/downloads
+          mkdir -p config/{deluge,qbittorrent} data/downloads/{incomplete,complete}
+          sudo chown -R 1000:1000 config/deluge config/qbittorrent data/downloads
       - name: Start VPN and Deluge only
         run: |
-          sudo bash scripts/compose.sh up -d deluge
+          sudo bash scripts/compose.sh up -d --wait --wait-timeout 300 deluge qbittorrent
           sudo docker exec jelly-gluetun /gluetun-entrypoint healthcheck
       - name: Check shared namespace and actual egress IP
         run: |
@@ -51,12 +51,31 @@ jobs:
           mode="$(docker inspect -f '{{.HostConfig.NetworkMode}}' jelly-deluge)"
           gateway="$(docker inspect -f '{{.Id}}' jelly-gluetun)"
           test "$mode" = "container:$gateway"
+          test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' jelly-qbittorrent)" = "container:$gateway"
           direct="$(curl -4fsS --max-time 20 https://api.ipify.org)"
           tunneled="$(docker exec jelly-deluge curl -4fsS --max-time 20 https://api.ipify.org)"
           test -n "$direct"
           test -n "$tunneled"
           test "$direct" != "$tunneled"
           echo "Verified different egress IP through shared Gluetun namespace."
+          test "$(docker exec jelly-qbittorrent curl -4fsS --max-time 20 https://api.ipify.org)" = "$tunneled"
+      - name: Check IPv4 traffic remains blocked during simulated tunnel loss
+        run: |
+          set -eu
+          # Block tunnel egress only, without disabling Gluetun's firewall.
+          # This is a bounded failure simulation, not a comprehensive leak test.
+          address="$(getent ahostsv4 api.ipify.org | awk 'NR==1{print $1}')"
+          test -n "$address"
+          docker exec jelly-gluetun ip link show tun0 >/dev/null
+          docker exec jelly-gluetun iptables -I OUTPUT 1 -o tun0 -j DROP
+          trap 'docker exec jelly-gluetun iptables -D OUTPUT -o tun0 -j DROP || true' EXIT
+          for client in jelly-deluge jelly-qbittorrent; do
+            if docker exec "$client" curl -4fsS --connect-timeout 3 --max-time 5 --resolve "api.ipify.org:443:$address" https://api.ipify.org >/dev/null 2>&1; then
+              echo "Traffic escaped simulated tunnel loss for $client"
+              exit 1
+            fi
+          done
+          echo "Both clients failed closed during the simulated tunnel loss."
       - name: Cleanup
         if: always()
         run: |

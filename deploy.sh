@@ -6,23 +6,23 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
 fail() {
-  printf 'ERRO: %s\n' "$*" >&2
+  printf 'ERROR: %s\n' "$*" >&2
   exit 1
 }
 
-[[ "$(id -u)" -eq 0 ]] || fail "Execute como root: sudo bash ./deploy.sh"
-command -v flock >/dev/null 2>&1 || fail "flock não encontrado. Instale o pacote util-linux."
+[[ "$(id -u)" -eq 0 ]] || fail "Run as root: sudo bash ./deploy.sh"
+command -v flock >/dev/null 2>&1 || fail "flock not found. Install util-linux."
 exec 9>/run/lock/jelly-stack.lock
-flock -n 9 || fail "Outra operação do Jelly Stack já está em andamento."
-command -v docker >/dev/null 2>&1 || fail "Docker não está instalado."
-docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin não encontrado."
+flock -n 9 || fail "Another Jelly Stack operation is running."
+command -v docker >/dev/null 2>&1 || fail "Docker is not installed."
+docker compose version >/dev/null 2>&1 || fail "Docker Compose plugin not found."
 
 # Habilita/inicia o Docker antes de testar a conexão com o daemon.
 if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
   systemctl enable --now docker >/dev/null 2>&1
 fi
-docker info >/dev/null 2>&1 || fail "O daemon Docker não está ativo ou o usuário não tem acesso."
-[[ -f .env ]] || fail "Arquivo .env não existe. Copie .env.example para .env."
+docker info >/dev/null 2>&1 || fail "Docker daemon is not running or is inaccessible."
+[[ -f .env ]] || fail ".env is missing. Copy .env.example to .env."
 
 bash "$ROOT/scripts/ensure-admin-password.sh" "$ROOT/.env" "$ROOT/config"
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env" >/dev/null
@@ -57,7 +57,7 @@ resolve_media_path() {
     resolved="$ROOT/$configured"
   fi
   resolved="$(realpath -m -- "$resolved")"
-  [[ "$resolved" != "/" ]] || fail "Os caminhos de mídia não podem resolver para o diretório raiz."
+  [[ "$resolved" != "/" ]] || fail "Media paths must not resolve to the filesystem root."
   printf '%s' "$resolved"
 }
 
@@ -171,7 +171,7 @@ pull_images_with_retry() {
       return 1
     fi
 
-    printf 'AVISO: registry temporariamente indisponível (tentativa %d/%d). Nova tentativa em %ds.\n' \
+    printf 'WARNING: registry temporarily unavailable (attempt %d/%d). Retrying in %ds.\n' \
       "$attempt" "$max_attempts" "$delay" >&2
     sleep "$delay"
     attempt=$((attempt + 1))
@@ -183,16 +183,16 @@ pull_images_with_retry() {
 
 if ! pull_images_with_retry; then
   cat "$compose_stderr" >&2
-  fail "Falha ao baixar as imagens Docker após as tentativas automáticas."
+  fail "Docker image pulls failed after retries."
 fi
 
 : >"$compose_stderr"
 if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans >/dev/null 2>"$compose_stderr"; then
   cat "$compose_stderr" >&2
-  printf '\n=== Diagnóstico do Deluge init ===\n' >&2
+  printf '\n=== Deluge initializer diagnostics ===\n' >&2
   bash "$ROOT/scripts/compose.sh" ps --all >&2 || true
   bash "$ROOT/scripts/compose.sh" logs --no-color --tail=100 deluge-init >&2 || true
-  fail "Falha ao iniciar os serviços Docker. O log do deluge-init foi exibido acima."
+  fail "Docker services failed to start. The deluge-init log is shown above."
 fi
 
 # Verify the real mount paths from the app user before issuing API writes.
@@ -200,14 +200,14 @@ for service in radarr sonarr; do
   if [[ "$service" == radarr ]]; then library=/data/media/movies; else library=/data/media/tv; fi
   if ! bash "$ROOT/scripts/compose.sh" exec -T --user "$PUID:$PGID" "$service" sh -c 'test -d "$1" && test -w "$1" && test -d /data/downloads && test -w /data/downloads' sh "$library"; then
     bash "$ROOT/scripts/compose.sh" exec -T "$service" ls -ld /data /data/media "$library" /data/downloads >&2 || true
-    fail "Mount ou permissão inválida em $service: $library. Verifique leitura/travessia de DATA_ROOT e DATA_ROOT/media pelo PUID/PGID; discos existentes não são alterados automaticamente."
+    fail "Invalid mount or permissions for $service: $library. Check PUID/PGID traversal access to DATA_ROOT and DATA_ROOT/media; existing disks are not changed automatically."
   fi
 done
 
 if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps bootstrap \
   >"$bootstrap_stdout" 2>"$bootstrap_stderr"; then
   cat "$bootstrap_stderr" >&2
-  fail "A configuração automática falhou. Consulte os erros acima."
+  fail "Automatic configuration failed. See errors above."
 fi
 
 # Preserve warnings even when provisioning succeeds (stdout remains credentials only).
@@ -220,14 +220,14 @@ for platform in Jellyfin Radarr Sonarr Prowlarr Seerr Deluge; do
   count="$(grep -c "^${platform}: " "$credentials_output" || true)"
   [[ "$count" -eq 1 ]] || {
     cat "$bootstrap_stderr" >&2
-    fail "O bootstrap não retornou exatamente uma credencial para ${platform}."
+    fail "Bootstrap did not return exactly one credential for ${platform}."
   }
 done
 
 credential_count="$(wc -l <"$credentials_output")"
 [[ "$credential_count" -eq 6 ]] || {
   cat "$bootstrap_stderr" >&2
-  fail "O bootstrap retornou linhas de credenciais inesperadas."
+  fail "Bootstrap returned unexpected credential lines."
 }
 
 cat "$credentials_output"

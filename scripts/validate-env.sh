@@ -4,12 +4,12 @@ set -Eeuo pipefail
 ENV_FILE="${1:-.env}"
 
 fail() {
-  printf 'ERRO: %s\n' "$*" >&2
+  printf 'ERROR: %s\n' "$*" >&2
   exit 1
 }
 
-[[ -f "$ENV_FILE" ]] || fail "Arquivo de ambiente não encontrado: $ENV_FILE"
-command -v realpath >/dev/null 2>&1 || fail "realpath não encontrado. Instale o pacote coreutils."
+[[ -f "$ENV_FILE" ]] || fail "Environment file not found: $ENV_FILE"
+command -v realpath >/dev/null 2>&1 || fail "realpath not found. Install coreutils."
 
 # Não use "source" em .env: o arquivo contém segredos e não deve executar shell.
 # Também rejeitamos chaves duplicadas para evitar divergência entre este validador
@@ -19,7 +19,7 @@ if ! awk '
     sub(/\r$/, "")
     if ($0 ~ /^[[:space:]]*$/ || $0 ~ /^[[:space:]]*#/) next
     if ($0 !~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
-      printf "ERRO: linha %d do arquivo de ambiente tem formato inválido. Use CHAVE=VALOR.\n", NR > "/dev/stderr"
+      printf "ERROR: invalid format on environment line %d. Use KEY=VALUE.\n", NR > "/dev/stderr"
       exit 1
     }
     key = $0
@@ -28,20 +28,20 @@ if ! awk '
     # The shell scripts read literal values, whereas Compose interprets quotes,
     # interpolation, whitespace and inline comments. Reject ambiguous input.
     if (key ~ /^COMPOSE_/) {
-      printf "ERRO: linha %d: variáveis COMPOSE_* não são permitidas.\n", NR > "/dev/stderr"
+      printf "ERROR: line %d: COMPOSE_* variables are not allowed.\n", NR > "/dev/stderr"
       exit 1
     }
     if (value ~ /^[[:space:]"\047]/ || value ~ /[[:space:]]$/ || value ~ /[[:space:]]#/ || index(value, "$")) {
-      printf "ERRO: linha %d: use valor literal sem aspas iniciais, interpolação, espaços nas bordas ou comentário inline.\n", NR > "/dev/stderr"
+      printf "ERROR: line %d: use a literal value without leading quotes, interpolation, surrounding whitespace or inline comments.\n", NR > "/dev/stderr"
       exit 1
     }
     if (seen[key]++) {
-      printf "ERRO: chave duplicada no arquivo de ambiente: %s\n", key > "/dev/stderr"
+      printf "ERROR: duplicate environment key: %s\n", key > "/dev/stderr"
       exit 1
     }
   }
 ' "$ENV_FILE"; then
-  fail "Corrija o formato do arquivo de ambiente."
+  fail "Correct the environment file format."
 fi
 
 read_env() {
@@ -77,26 +77,26 @@ case "$vpn_enabled" in
     openvpn_password="$(read_env OPENVPN_PASSWORD)"
     openvpn_protocol="$(read_env OPENVPN_PROTOCOL)"
 
-    [[ -n "$provider" && "$provider" != "CHANGE_ME" ]] || fail "Preencha VPN_SERVICE_PROVIDER quando VPN_ENABLED=true."
+    [[ -n "$provider" && "$provider" != "CHANGE_ME" ]] || fail "Set VPN_SERVICE_PROVIDER when VPN_ENABLED=true."
 
     case "${vpn_type:-wireguard}" in
       wireguard)
-        [[ -n "$wg_key" && "$wg_key" != "CHANGE_ME" ]] || fail "Preencha WIREGUARD_PRIVATE_KEY para WireGuard."
+        [[ -n "$wg_key" && "$wg_key" != "CHANGE_ME" ]] || fail "Set WIREGUARD_PRIVATE_KEY for WireGuard."
         ;;
       openvpn)
-        [[ -n "$openvpn_user" && -n "$openvpn_password" ]] || fail "Preencha OPENVPN_USER e OPENVPN_PASSWORD para OpenVPN."
+        [[ -n "$openvpn_user" && -n "$openvpn_password" ]] || fail "Set OPENVPN_USER and OPENVPN_PASSWORD for OpenVPN."
         case "${openvpn_protocol:-udp}" in
           udp|tcp) ;;
-          *) fail "OPENVPN_PROTOCOL deve ser udp ou tcp." ;;
+          *) fail "OPENVPN_PROTOCOL must be udp or tcp." ;;
         esac
         ;;
       *)
-        fail "VPN_TYPE deve ser wireguard ou openvpn."
+        fail "VPN_TYPE must be wireguard or openvpn."
         ;;
     esac
     ;;
   *)
-    fail "VPN_ENABLED deve ser true ou false."
+    fail "VPN_ENABLED must be true or false."
     ;;
 esac
 
@@ -138,18 +138,18 @@ storage_mode="$(read_env STORAGE_MODE)"
 storage_mode="${storage_mode:-auto}"
 case "$storage_mode" in
   auto) if [[ -z "$downloads_path$movies_path$tv_path" ]]; then storage_mode="shared"; else storage_mode="split"; fi ;;
-  shared) [[ -z "$downloads_path$movies_path$tv_path" ]] || fail "STORAGE_MODE=shared exige caminhos individuais vazios." ;;
+  shared) [[ -z "$downloads_path$movies_path$tv_path" ]] || fail "STORAGE_MODE=shared requires empty individual paths." ;;
   split) ;;
-  *) fail "STORAGE_MODE deve ser auto, shared ou split." ;;
+  *) fail "STORAGE_MODE must be auto, shared or split." ;;
 esac
 
 stack_username="${stack_username:-admin}"
-[[ -n "$stack_username" && "$stack_username" != *[[:space:]]* ]] || fail "STACK_ADMIN_USERNAME deve ser um nome sem espaços."
-[[ -n "$stack_password" && "$stack_password" != "CHANGE_ME" && ${#stack_password} -ge 10 ]] || fail "STACK_ADMIN_PASSWORD deve conter pelo menos 10 caracteres e não pode ser CHANGE_ME."
+[[ -n "$stack_username" && "$stack_username" != *[[:space:]]* ]] || fail "STACK_ADMIN_USERNAME must not contain spaces."
+[[ -n "$stack_password" && "$stack_password" != "CHANGE_ME" && ${#stack_password} -ge 10 ]] || fail "STACK_ADMIN_PASSWORD must be at least 10 characters and not CHANGE_ME."
 for key in RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD DELUGE_ADMIN_PASSWORD QBITTORRENT_ADMIN_PASSWORD BAZARR_ADMIN_PASSWORD; do
   value="$(read_env "$key")"
   [[ -z "$value" || ( "$value" != CHANGE_ME && "${#value}" -ge 10 ) ]] ||
-    fail "$key deve ficar vazia ou ter pelo menos 10 caracteres."
+    fail "$key must be empty or at least 10 characters."
 done
 gpu_mode="$(read_env JELLYFIN_GPU)"
 gpu_mode="${gpu_mode:-none}"
@@ -181,25 +181,25 @@ value="$(read_env JELLYFIN_METADATA_COUNTRY)"
 bootstrap_timeout="${bootstrap_timeout:-600}"
 if [[ ! "$bootstrap_timeout" =~ ^[1-9][0-9]{1,3}$ ]] ||
    (( 10#$bootstrap_timeout < 60 || 10#$bootstrap_timeout > 3600 )); then
-  fail "BOOTSTRAP_TIMEOUT deve ser um inteiro entre 60 e 3600 segundos."
+  fail "BOOTSTRAP_TIMEOUT must be an integer from 60 to 3600 seconds."
 fi
 
 pu_id="${pu_id:-1000}"
 pg_id="${pg_id:-1000}"
-valid_id "$pu_id" || fail "PUID deve ser um inteiro entre 0 e 2147483647, sem zeros à esquerda."
-valid_id "$pg_id" || fail "PGID deve ser um inteiro entre 0 e 2147483647, sem zeros à esquerda."
+valid_id "$pu_id" || fail "PUID must be an integer from 0 to 2147483647 without leading zeros."
+valid_id "$pg_id" || fail "PGID must be an integer from 0 to 2147483647 without leading zeros."
 
 bind_ip="${bind_ip:-127.0.0.1}"
-[[ "$bind_ip" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]] || fail "WEB_BIND_IP deve ser um endereço IPv4 válido."
+[[ "$bind_ip" =~ ^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$ ]] || fail "WEB_BIND_IP must be a valid IPv4 address."
 IFS='.' read -r -a octets <<< "$bind_ip"
 for octet in "${octets[@]}"; do
-  (( octet <= 255 )) || fail "WEB_BIND_IP contém um octeto maior que 255."
+  (( octet <= 255 )) || fail "WEB_BIND_IP contains an octet greater than 255."
 done
 
 # Evita que uma configuração acidental monte todo o filesystem do host em /data.
 data_root="${data_root:-./data}"
 case "$data_root" in
-  \"*|\'*) fail "DATA_ROOT deve ser informado sem aspas no arquivo .env." ;;
+  \"*|\'*) fail "DATA_ROOT must be unquoted in .env." ;;
 esac
 env_dir="$(cd "$(dirname "$ENV_FILE")" && pwd -P)"
 if [[ "$data_root" = /* ]]; then
@@ -208,13 +208,13 @@ else
   data_path="$env_dir/$data_root"
 fi
 data_path="$(realpath -m -- "$data_path")"
-[[ "$data_path" != "/" ]] || fail "DATA_ROOT não pode resolver para o diretório raiz do sistema."
+[[ "$data_path" != "/" ]] || fail "DATA_ROOT must not resolve to the filesystem root."
 
 validate_optional_path() {
   local key="$1" configured="$2" fallback="$3" resolved
   configured="${configured:-$fallback}"
   case "$configured" in
-    \"*|\'*) fail "$key deve ser informado sem aspas no arquivo .env." ;;
+    \"*|\'*) fail "$key must be unquoted in .env." ;;
   esac
   if [[ "$configured" = /* ]]; then
     resolved="$configured"
@@ -222,7 +222,7 @@ validate_optional_path() {
     resolved="$env_dir/$configured"
   fi
   resolved="$(realpath -m -- "$resolved")"
-  [[ "$resolved" != "/" ]] || fail "$key não pode resolver para o diretório raiz do sistema."
+  [[ "$resolved" != "/" ]] || fail "$key must not resolve to the filesystem root."
   printf '%s' "$resolved"
 }
 
@@ -237,12 +237,12 @@ overlap() {
 if overlap "$downloads_resolved" "$movies_resolved" ||
    overlap "$downloads_resolved" "$tv_resolved" ||
    overlap "$movies_resolved" "$tv_resolved"; then
-  fail "As pastas de downloads, filmes e séries devem ser distintas e não podem estar contidas umas nas outras."
+  fail "Download, movie and TV directories must be distinct and must not overlap."
 fi
 for media_path in "$downloads_resolved" "$movies_resolved" "$tv_resolved"; do
   for protected in config backups bootstrap scripts tests docs dashboard .git .github; do
     if overlap "$media_path" "$(realpath -m -- "$env_dir/$protected")"; then
-      fail "Caminho de mídia conflita com um diretório interno da stack."
+      fail "Media path conflicts with an internal stack directory."
     fi
   done
 done
@@ -252,13 +252,13 @@ if [[ "$storage_mode" == shared ]]; then
   # repository files or symlinked libraries outside that root.
   for protected in config backups bootstrap scripts tests docs dashboard .git .github; do
     if overlap "$data_path" "$(realpath -m -- "$env_dir/$protected")"; then
-      fail "DATA_ROOT compartilhado conflita com diretório interno da stack."
+      fail "Shared DATA_ROOT conflicts with an internal stack directory."
     fi
   done
   [[ "$downloads_resolved" == "$data_path/downloads" &&
      "$movies_resolved" == "$data_path/media/movies" &&
      "$tv_resolved" == "$data_path/media/tv" ]] ||
-    fail "Modo shared exige pastas reais dentro de DATA_ROOT, sem redirecionamento por symlink."
+    fail "Shared mode requires real directories under DATA_ROOT without symlink redirection."
 fi
 
-printf 'Configuração de ambiente válida. VPN_ENABLED=%s STORAGE_MODE=%s\n' "$vpn_enabled" "$storage_mode"
+printf 'Environment configuration valid. VPN_ENABLED=%s STORAGE_MODE=%s\n' "$vpn_enabled" "$storage_mode"

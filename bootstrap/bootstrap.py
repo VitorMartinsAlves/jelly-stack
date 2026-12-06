@@ -300,7 +300,7 @@ def ensure_internet_archive_indexer(prowlarr: Api) -> None:
         None,
     )
     if schema is None:
-        print("AVISO: definição opcional do Internet Archive indisponível no Prowlarr.", file=sys.stderr)
+        print("WARNING: Optional Internet Archive definition unavailable in Prowlarr.", file=sys.stderr)
         return
 
     schema.update({
@@ -315,7 +315,7 @@ def ensure_internet_archive_indexer(prowlarr: Api) -> None:
         arr_request(prowlarr, "/indexer", "POST", schema)
     except ApiError as error:
         print(
-            "AVISO: Internet Archive não foi adicionado porque o teste do "
+            "WARNING: Internet Archive não foi adicionado porque o teste do "
             f"Prowlarr ou a criação falhou: {error}",
             file=sys.stderr,
         )
@@ -717,9 +717,9 @@ def main() -> None:
     ]
     if not torrent_indexers:
         print(
-            "AVISO: nenhum indexador de torrents está ativo no Prowlarr. "
-            "Solicitações do Seerr podem chegar ao Radarr/Sonarr, mas não haverá "
-            "releases para enviar ao Deluge. Adicione indexadores compatíveis no Prowlarr.",
+            "WARNING: No torrent indexer is enabled in Prowlarr. "
+            "Seerr requests can reach Radarr/Sonarr, but no "
+            "releases will be sent to the download client. Configure authorized indexers in Prowlarr.",
             file=sys.stderr,
         )
     seerr, _ = seerr_login()
@@ -731,7 +731,7 @@ def main() -> None:
     print(f"Radarr: {USERNAME} / {RADARR_PASSWORD}")
     print(f"Sonarr: {USERNAME} / {SONARR_PASSWORD}")
     print(f"Prowlarr: {USERNAME} / {PROWLARR_PASSWORD}")
-    print(f"Seerr: {USERNAME} / {PASSWORD} (conta Jellyfin)")
+    print(f"Seerr: {USERNAME} / {PASSWORD} (Jellyfin account)")
     print(f"Deluge: admin / {DELUGE_PASSWORD}")
 
 

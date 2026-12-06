@@ -5,11 +5,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 fail() {
-  printf 'ERRO: %s\n' "$*" >&2
+  printf 'ERROR: %s\n' "$*" >&2
   exit 1
 }
 
-[[ -f "$ROOT/.env" ]] || fail "Arquivo .env não encontrado."
+[[ -f "$ROOT/.env" ]] || fail ".env not found."
 bash "$ROOT/scripts/validate-env.sh" "$ROOT/.env" >/dev/null
 
 read_env() {
@@ -62,17 +62,17 @@ if [[ "$vpn_enabled" == true || "$storage_mode" == shared ]]; then
     minor="${BASH_REMATCH[2]}"
     patch="${BASH_REMATCH[3]}"
   else
-    fail "Não foi possível identificar a versão do Docker Compose."
+    fail "Could not identify the Docker Compose version."
   fi
   (( major > 2 || (major == 2 && (minor > 24 || (minor == 24 && patch >= 4))) )) ||
-    fail "Os modos shared/VPN exigem Docker Compose v2.24.4 ou superior."
+    fail "Shared storage and VPN modes require Docker Compose 2.24.4 or newer."
 fi
 if [[ "$storage_mode" == shared ]]; then
-  [[ -f "$ROOT/compose.shared.yaml" ]] || fail "compose.shared.yaml não encontrado."
+  [[ -f "$ROOT/compose.shared.yaml" ]] || fail "compose.shared.yaml not found."
   compose_args+=(-f "$ROOT/compose.shared.yaml")
 fi
 if [[ "$vpn_enabled" == true ]]; then
-  [[ -f "$ROOT/compose.vpn.yaml" ]] || fail "compose.vpn.yaml não encontrado."
+  [[ -f "$ROOT/compose.vpn.yaml" ]] || fail "compose.vpn.yaml not found."
   compose_args+=(-f "$ROOT/compose.vpn.yaml")
 fi
 
