@@ -185,8 +185,15 @@ if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps --pu
 fi
 
 # Arr API keys are available only after the core services have started.
+# Recyclarr v9 reloads YAML only on its periodic guide check. Restart after
+# provisioning so the persistent server loads the configuration immediately.
 if [[ "$(read_env RECYCLARR_ENABLED)" == true ]]; then
   python3 scripts/init-recyclarr.py configure
+  if ! bash "$ROOT/scripts/compose.sh" restart recyclarr >/dev/null 2>"$compose_stderr" ||
+     ! bash "$ROOT/scripts/compose.sh" up -d --no-deps --no-recreate --pull never --wait --wait-timeout 180 recyclarr >/dev/null 2>>"$compose_stderr"; then
+    cat "$compose_stderr" >&2
+    fail "Recyclarr failed to start with its provisioned configuration."
+  fi
 fi
 
 # Preserve warnings even when provisioning succeeds (stdout remains credentials only).
