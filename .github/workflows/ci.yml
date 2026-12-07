@@ -49,6 +49,7 @@ jobs:
           bash tests/test-env-validation.sh
           bash tests/test-env-generation.sh
           python3 tests/test_setup.py
+          python3 tests/test_recyclarr.py
 
       - name: Render and validate direct Compose mode
         run: |
@@ -128,6 +129,10 @@ jobs:
             bash scripts/compose.sh --profile bootstrap config --format json > "$RUNNER_TEMP/addons-$mode.json"
             python3 tests/test_addons.py "$RUNNER_TEMP/addons-$mode.json" "$mode"
             [[ "$(bash scripts/compose.sh --jelly-image-lock-path)" == */compose.images."$mode"-bazarr-qbittorrent-dashboard.yaml ]]
+            printf 'RECYCLARR_ENABLED=true\n' >> .env
+            bash scripts/compose.sh config --format json > "$RUNNER_TEMP/recyclarr-$mode.json"
+            python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["services"]["recyclarr"]; assert not s.get("ports"); assert s["environment"]["RECYCLARR_API_KEY_FILE"] == "/config/server-api-key"; assert "media" in s["networks"]' "$RUNNER_TEMP/recyclarr-$mode.json"
+            [[ "$(bash scripts/compose.sh --jelly-image-lock-path)" == */compose.images."$mode"-bazarr-qbittorrent-dashboard-recyclarr.yaml ]]
           done
 
       - name: Render shared storage (direct and VPN)

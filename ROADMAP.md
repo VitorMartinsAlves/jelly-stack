@@ -27,7 +27,8 @@ Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [r
 
 ## 2 — Optional services
 
-- [ ] Assess Jellystat and Recyclarr first, then Autobrr and Tdarr; include only compatible, maintainable, useful components.
+- [ ] Validate optional Recyclarr integration (quality-size-only defaults, private keys, preview and rollback) in CI; resolve immutable upstream image digest before marking complete.
+- [ ] Assess Jellystat next, then Autobrr and Tdarr; include only compatible, maintainable, useful components.
 - [ ] Evaluate Jellyfin Vue and Kometa compatibility; document rationale if omitted.
 - [ ] For accepted services, add pinned images, loopback defaults, minimal privileges, healthchecks, persistence, installer options, update/rollback tests and documentation.
 - [ ] Keep authorized user-supplied sources and media only; do not bundle third-party credentials or media.

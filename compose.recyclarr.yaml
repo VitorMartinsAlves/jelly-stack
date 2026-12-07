@@ -1,0 +1,22 @@
+services:
+  recyclarr:
+    image: ghcr.io/recyclarr/recyclarr:9.0.0
+    container_name: jelly-recyclarr
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: ${TZ:-America/Sao_Paulo}
+      RECYCLARR_API_KEY_FILE: /config/server-api-key
+    volumes:
+      - type: bind
+        source: ./config/recyclarr
+        target: /config
+    networks: [media]
+    # The upstream image supplies a /livez healthcheck. No host ports are needed.
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

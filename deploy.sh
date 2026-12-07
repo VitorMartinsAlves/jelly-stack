@@ -124,6 +124,11 @@ for dir in \
   install -d -o "$PUID" -g "$PGID" -m 2775 "$dir"
 done
 
+# Generate the private Recyclarr server key before starting the container.
+if [[ "$(read_env RECYCLARR_ENABLED)" == true ]]; then
+  python3 scripts/init-recyclarr.py prepare
+fi
+
 # Seed only missing add-on configuration, before starting containers.
 if [[ "$(read_env QBITTORRENT_AUTO_CONFIGURE)" == true || "$(read_env BAZARR_AUTO_CONFIGURE)" == true ]]; then
   command -v python3 >/dev/null || fail "Install Python 3 for automatic add-on configuration."
@@ -177,6 +182,11 @@ if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps --pu
   >"$bootstrap_stdout" 2>"$bootstrap_stderr"; then
   cat "$bootstrap_stderr" >&2
   fail "Automatic configuration failed. See errors above."
+fi
+
+# Arr API keys are available only after the core services have started.
+if [[ "$(read_env RECYCLARR_ENABLED)" == true ]]; then
+  python3 scripts/init-recyclarr.py configure
 fi
 
 # Preserve warnings even when provisioning succeeds (stdout remains credentials only).
