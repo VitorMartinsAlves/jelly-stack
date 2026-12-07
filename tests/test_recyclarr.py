@@ -38,7 +38,7 @@ class RecyclarrTests(unittest.TestCase):
         path = self.directory / "recyclarr.yml"
         config = json.loads(path.read_text())
         for service, kind in (("radarr", "movie"), ("sonarr", "series")):
-            item = config[service]["jelly-stack"]
+            item = config[service]["jelly-stack-" + service]
             self.assertEqual(item["quality_definition"]["type"], kind)
             self.assertEqual(set(item), {"base_url", "api_key", "quality_definition"})
         path.write_text("# custom config\n")

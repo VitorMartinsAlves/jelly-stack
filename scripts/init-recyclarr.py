@@ -72,7 +72,7 @@ def configure(root, uid, gid):
         key = ET.parse(source).findtext("ApiKey", "").strip()
         if not re.fullmatch(r"[A-Za-z0-9]{16,128}", key):
             raise ValueError("Missing or invalid Arr API key for " + service)
-        result[service] = {"jelly-stack": {
+        result[service] = {"jelly-stack-" + service: {
             "base_url": f"http://{service}:{port}",
             "api_key": key,
             "quality_definition": {"type": kind},

@@ -24,7 +24,7 @@ jobs:
     steps:
       - name: Resolve registry manifest digests
         run: |
-          for image in lscr.io/linuxserver/bazarr:latest@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6 lscr.io/linuxserver/qbittorrent:latest@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163 qmcgaw/gluetun:latest@sha256:80faf355d0449c1074db78fdde44601cacf177f00e00f200cc315d0a9fcebd83; do
+          for image in lscr.io/linuxserver/bazarr:latest@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6 lscr.io/linuxserver/qbittorrent:latest@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163 qmcgaw/gluetun:latest@sha256:80faf355d0449c1074db78fdde44601cacf177f00e00f200cc315d0a9fcebd83 ghcr.io/recyclarr/recyclarr:9.0.0@sha256:4973d11b18b5ef09fb226f4161eecb16434ff7e6b43c56d50fceb52fb22c66c7; do
             digest="$(docker buildx imagetools inspect "$image" | awk '$1=="Digest:" && !seen {print $2; seen=1}')"
             [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
             printf '%s@%s\n' "$image" "$digest"
@@ -63,9 +63,23 @@ jobs:
               assert (root / name).stat().st_mode & 0o777 == 0o600
           config = json.loads((root / 'recyclarr.yml').read_text())
           for service in ('radarr', 'sonarr'):
-              assert set(config[service]['jelly-stack']) == {'base_url', 'api_key', 'quality_definition'}
+              assert set(config[service]['jelly-stack-' + service]) == {'base_url', 'api_key', 'quality_definition'}
           PY
           sudo bash scripts/compose.sh exec -T recyclarr recyclarr sync --preview
+          sudo python3 - <<'PY'
+          import json, subprocess, urllib.request, xml.etree.ElementTree as ET
+          def profiles():
+              result = {}
+              for service, port in (("radarr",7878),("sonarr",8989)):
+                  key = ET.parse(f"config/{service}/config.xml").findtext("ApiKey")
+                  request = urllib.request.Request(f"http://127.0.0.1:{port}/api/v3/qualityprofile", headers={"X-Api-Key":key})
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      result[service] = json.load(response)
+              return result
+          before = profiles()
+          subprocess.run(["bash", "scripts/compose.sh", "exec", "-T", "recyclarr", "recyclarr", "sync"], check=True)
+          assert profiles() == before, "Recyclarr changed existing quality profiles"
+          PY
       - name: Verify qBittorrent integration persisted
         run: |
           sudo python3 - <<'PY'
