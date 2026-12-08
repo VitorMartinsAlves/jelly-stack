@@ -8,6 +8,8 @@ services:
       VPN_ENABLED: ${VPN_ENABLED:-false}
       BAZARR_ENABLED: ${BAZARR_ENABLED:-false}
       QBITTORRENT_ENABLED: ${QBITTORRENT_ENABLED:-false}
+      SUGGESTARR_ENABLED: ${SUGGESTARR_ENABLED:-false}
+      MAINTAINERR_ENABLED: ${MAINTAINERR_ENABLED:-false}
     volumes:
       - type: bind
         source: ./dashboard

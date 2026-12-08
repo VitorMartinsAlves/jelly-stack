@@ -28,7 +28,7 @@ class SetupTests(unittest.TestCase):
                     if line and not line.startswith("#") and "=" in line)
 
     def test_portuguese_wizard(self):
-        with patch("builtins.input", side_effect=["qbittorrent", "sim", "sim", "sim", "1000", "1000", "", "", ""]) as ask:
+        with patch("builtins.input", side_effect=["qbittorrent", "sim", "sim", "sim", "sim", "sim", "1000", "1000", "", "", ""]) as ask:
             self.assertEqual(setup.prepare(self.root, "pt-BR"), "pt-BR")
         self.assertIn("Cliente de downloads", ask.call_args_list[0].args[0])
         values = self.values()
@@ -37,19 +37,23 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(values["BAZARR_AUTO_CONFIGURE"], "true")
         self.assertEqual(values["DASHBOARD_ENABLED"], "true")
         self.assertEqual(values["RECYCLARR_ENABLED"], "true")
+        self.assertEqual(values["SUGGESTARR_ENABLED"], "true")
+        self.assertEqual(values["MAINTAINERR_ENABLED"], "true")
         self.assertEqual(values["MEDIA_LANGUAGE"], "pt-BR")
         self.assertEqual(values["TZ"], "America/Sao_Paulo")
         self.assertEqual((self.root / ".env").stat().st_mode & 0o777, 0o600)
         self.assertEqual(len(values["STACK_ADMIN_PASSWORD"]), 64)
 
     def test_english_defaults(self):
-        with patch("builtins.input", side_effect=["", "", "", "", "1000", "1000", "", "", ""]):
+        with patch("builtins.input", side_effect=["", "", "", "", "", "", "1000", "1000", "", "", ""]):
             setup.prepare(self.root, "en")
         values = self.values()
         self.assertEqual(values["DOWNLOAD_CLIENT"], "deluge")
         self.assertEqual(values["BAZARR_ENABLED"], "false")
         self.assertEqual(values["DASHBOARD_ENABLED"], "false")
         self.assertEqual(values["RECYCLARR_ENABLED"], "false")
+        self.assertEqual(values["SUGGESTARR_ENABLED"], "false")
+        self.assertEqual(values["MAINTAINERR_ENABLED"], "false")
         self.assertEqual(values["MEDIA_LANGUAGE"], "default")
         self.assertEqual(values["TZ"], "Etc/UTC")
 
@@ -61,7 +65,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(path.read_text(), "existing")
 
     def test_validation_failure_leaves_no_file(self):
-        with patch("builtins.input", side_effect=["", "", "", "", "not-an-id", "1000", "", "", ""]):
+        with patch("builtins.input", side_effect=["", "", "", "", "", "", "not-an-id", "1000", "", "", ""]):
             with self.assertRaises(subprocess.CalledProcessError):
                 setup.prepare(self.root, "en")
         self.assertFalse((self.root / ".env").exists())
