@@ -223,6 +223,10 @@ fi
 # Recyclarr v9 reloads YAML only on its periodic guide check. Restart after
 # provisioning so the persistent server loads the configuration immediately.
 if [[ "$(read_env RECYCLARR_ENABLED)" == true ]]; then
+  if [[ "$(read_env RECYCLARR_PTBR_ENABLED)" == true ]]; then
+    # Prevent a scheduled sync while the config/provider files are changed.
+    bash "$ROOT/scripts/compose.sh" stop recyclarr >/dev/null 2>"$compose_stderr" || fail "Could not stop Recyclarr safely."
+  fi
   python3 scripts/init-recyclarr.py configure
   if ! bash "$ROOT/scripts/compose.sh" restart recyclarr >/dev/null 2>"$compose_stderr" ||
      ! bash "$ROOT/scripts/compose.sh" up -d --no-deps --no-recreate --pull never --wait --wait-timeout 180 recyclarr >/dev/null 2>>"$compose_stderr"; then

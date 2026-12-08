@@ -54,7 +54,7 @@ Completion means the agreed scope has passed its applicable tests, accepted feat
 - [ ] Validate port preflight, queue/indexer/storage diagnostics and combined health alerts in the operations PR; test external port collision, running-stack redeploy, queue warnings and threshold boundaries. Implemented, awaiting CI.
 - [ ] SuggestArr: fresh opt-in dedicated Jellyfin/Seerr connection provisioning and optional TMDb key implemented; validate real startup, approval defaults and repeated deployment. Operator account/library selection remains manual.
 - [ ] Maintainerr: fresh opt-in provisioning via supported settings endpoints, connection tests and download-client deletion disabled implemented; validate real connections, preservation and retries. No rules or media mount created.
-- [ ] Recyclarr: verify current upstream TRaSH IDs and scores, design separate managed PT-BR profiles, preview first, verify existing profiles remain untouched, test real sync for Radarr and Sonarr.
+- [ ] Recyclarr: verified TRaSH IDs and language IDs; separate opt-in 1080p/2160p profiles, conservative scores and preview-first schedule implemented. Validate real sync, idempotence and existing profile preservation in CI.
 - [ ] Indexer setup: guided authorized-source configuration and per-indexer test/status classification, never log keys or bundle tracker credentials.
 - [ ] Download diagnostics: add historical progress observations and client-specific failure reasons; distinguish queueing/pauses from stalls.
 - [ ] Storage management: dashboard capacity by filesystem, hardlink feasibility, safe migration preview and explicit apply only.

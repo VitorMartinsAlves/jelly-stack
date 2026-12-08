@@ -111,6 +111,48 @@ jobs:
           subprocess.run(["bash", "scripts/compose.sh", "exec", "-T", "recyclarr", "recyclarr", "sync"], check=True)
           assert profiles() == before, "Recyclarr changed existing quality profiles"
           PY
+      - name: Verify opt-in PT-BR custom formats and existing profile preservation
+        run: |
+          sudo sed -i 's/^RECYCLARR_PTBR_ENABLED=.*/RECYCLARR_PTBR_ENABLED=true/' .env
+          sudo bash scripts/compose.sh stop recyclarr
+          sudo python3 scripts/init-recyclarr.py configure
+          sudo bash scripts/compose.sh up -d --wait --wait-timeout 300 recyclarr
+          sudo bash scripts/compose.sh exec -T recyclarr recyclarr sync --preview
+          sudo python3 - <<'PY'
+          import json, subprocess, urllib.request, xml.etree.ElementTree as ET
+          def profiles():
+              result = {}
+              for service, port in (("radarr",7878),("sonarr",8989)):
+                  key=ET.parse(f"config/{service}/config.xml").findtext("ApiKey")
+                  req=urllib.request.Request(f"http://127.0.0.1:{port}/api/v3/qualityprofile", headers={"X-Api-Key":key})
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      result[service]=json.load(response)
+              return result
+          before=profiles()
+          subprocess.run(["bash","scripts/compose.sh","exec","-T","recyclarr","recyclarr","sync"],check=True)
+          after=profiles()
+          for service in before:
+              old_by_id={p["id"]:p for p in before[service]}
+              new_by_id={p["id"]:p for p in after[service]}
+              for identifier, old in old_by_id.items():
+                  new=new_by_id[identifier]
+                  old_scores={c["format"]:c["score"] for c in old.get("formatItems",[])}
+                  new_scores={c["format"]:c["score"] for c in new.get("formatItems",[])}
+                  assert all(new_scores.get(k)==v for k,v in old_scores.items())
+                  assert all(v==0 for k,v in new_scores.items() if k not in old_scores)
+                  assert {k:v for k,v in old.items() if k!="formatItems"}=={k:v for k,v in new.items() if k!="formatItems"}
+              managed=[p for p in after[service] if p["name"].startswith("Jelly Stack Recyclarr PT-BR ")]
+              assert len(managed)==2
+              for p in managed:
+                  scores={c["name"]:c["score"] for c in p["formatItems"]}
+                  assert scores["Jelly Stack Recyclarr - Brazilian Portuguese"]==10000
+                  assert scores["Jelly Stack Recyclarr - Portuguese fallback"]==2000
+                  assert scores["Repack/Proper"]==5 and scores["LQ"]==-1000
+                  assert p["minFormatScore"]==1000
+              assert len(after[service])==len(before[service])+2
+          subprocess.run(["bash","scripts/compose.sh","exec","-T","recyclarr","recyclarr","sync"],check=True)
+          assert profiles()==after
+          PY
       - name: Verify qBittorrent integration persisted
         run: |
           sudo python3 - <<'PY'
