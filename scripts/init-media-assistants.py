@@ -45,8 +45,9 @@ def private_json(path, data, uid, gid, replace=False):
         Path(name).unlink(missing_ok=True)
 
 
-def marker(root, service):
-    return root / "config" / (".jelly-" + service + "-pending.json")
+def marker(root, service, complete=False):
+    state = "complete" if complete else "pending"
+    return root / "config" / (".jelly-" + service + "-" + state + ".json")
 
 
 def wants_auto(values, service):
@@ -94,7 +95,9 @@ def seed(root, values):
             if not fresh:
                 continue
             private_json(path, defaults(values), uid, gid)
-        if fresh and wants_auto(values, service) and not marker(root, service).exists():
+        done = marker(root, service, complete=True)
+        safe_path(done)
+        if fresh and wants_auto(values, service) and not marker(root, service).exists() and not done.exists():
             private_json(marker(root, service), {"service": service, "version": 1},
                          os.geteuid(), os.getegid())
 
@@ -122,7 +125,9 @@ def finish(root, values, output):
         info = path.stat()
         private_json(path, config, info.st_uid, info.st_gid, replace=True)
     for service in services:
-        marker(root, service).unlink()
+        done = marker(root, service, complete=True)
+        safe_path(done)
+        os.replace(marker(root, service), done)
 
 
 def main():

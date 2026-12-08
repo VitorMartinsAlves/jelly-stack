@@ -55,8 +55,8 @@ Completion means the agreed scope has passed its applicable tests, accepted feat
 - [ ] SuggestArr: fresh opt-in dedicated Jellyfin/Seerr connection provisioning and optional TMDb key implemented; validate real startup, approval defaults and repeated deployment. Operator account/library selection remains manual.
 - [ ] Maintainerr: fresh opt-in provisioning via supported settings endpoints, connection tests and download-client deletion disabled implemented; validate real connections, preservation and retries. No rules or media mount created.
 - [ ] Recyclarr: verified TRaSH IDs and language IDs; separate opt-in 1080p/2160p profiles, conservative scores and preview-first schedule implemented. Validate real sync, idempotence and existing profile preservation in CI.
-- [ ] Indexer setup: guided authorized-source configuration and per-indexer test/status classification, never log keys or bundle tracker credentials.
-- [ ] Download diagnostics: add historical progress observations and client-specific failure reasons; distinguish queueing/pauses from stalls.
+- [ ] Indexer setup: guided authorized-source configuration, explicit per-indexer test/status classification and redacted inventory implemented; validate external authorized providers and error handling.
+- [ ] Download diagnostics: private 30-minute no-progress tracking, distinguish queueing/pauses and missing ETA from stalls implemented; validate real queue behavior and add client-specific diagnostics.
 - [ ] Storage management: dashboard capacity by filesystem, hardlink feasibility, safe migration preview and explicit apply only.
 - [ ] Centralized notifications: verify real delivery using operator-provided HTTPS topic, add event routing and deduplication tests; no credentials in messages.
 - [ ] Public website: validate mobile/desktop, links, metadata and GitHub Pages publication. Redesign included in operations PR, awaiting validation.

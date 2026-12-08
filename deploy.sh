@@ -211,7 +211,8 @@ if (( ${#pending_assistants[@]} )); then
   if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps --pull never \
       --volume "$assistant_output:/assistant-output" --entrypoint python3 bootstrap \
       /bootstrap/assistant_setup.py "${pending_assistants[@]}" >/dev/null 2>"$compose_stderr"; then
-    fail "Automatic assistant setup failed; existing settings are preserved. Check assistant service readiness."
+    cat "$compose_stderr" >&2
+    fail "Automatic assistant setup failed; existing settings are preserved. Check the stage above."
   fi
   python3 scripts/init-media-assistants.py finish "$assistant_output"
   if [[ " $assistant_pending " == *' suggestarr '* ]]; then

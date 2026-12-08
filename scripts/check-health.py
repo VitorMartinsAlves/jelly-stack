@@ -138,7 +138,7 @@ def main():
         if args.diagnostics:
             try:
                 import operations
-                current.update(operations.diagnose(operations.model()["services"])["issues"])
+                current.update(operations.tracked_diagnostics(operations.model()["services"])["issues"])
             except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
                 current["diagnostics"] = "operational report unavailable"
         if current:

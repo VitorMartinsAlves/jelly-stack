@@ -25,8 +25,8 @@ class OperationsTests(unittest.TestCase):
         rows = [{"status": "downloading", "sizeleft": 20},
                 {"status": "completed", "trackedDownloadState": "importBlocked",
                  "trackedDownloadStatus": "warning"}]
-        self.assertEqual(ops.queue_summary(rows), {"total": 2, "warning_or_error": 1,
-                         "zero_speed_or_stalled": 1, "import_blocked": 1})
+        self.assertEqual(ops.queue_summary(rows), {"total": 2, "warning_or_error": 1, "reported_stalled": 0,
+                         "waiting_or_paused": 0, "missing_eta": 1, "import_blocked": 1})
 
     def test_api_reports_without_titles_or_keys(self):
         def get(service, route, _):
@@ -36,12 +36,30 @@ class OperationsTests(unittest.TestCase):
                 return []
             if route == "downloadclient":
                 return [{"enable": True, "password": "private"}]
-            return {"records": [{"status": "paused", "title": "private"}], "totalRecords": 1}
+            return {"records": [{"status": "stalled", "title": "private"}], "totalRecords": 1}
         apps, issues = ops.api_report({"radarr": {}, "prowlarr": {}}, get)
         self.assertIn("indexers", issues)
-        self.assertIn("queue/radarr/zero_speed_or_stalled", issues)
+        self.assertIn("queue/radarr/reported_stalled", issues)
         self.assertNotIn("private", str(apps))
         self.assertNotIn("private", str(issues))
+
+    def test_progress_history(self):
+        rows = [{"id": 123, "downloadId": "private-torrent-hash", "status": "downloading", "sizeleft": 100}]
+        state, stalled = ops.observe_queue(rows, "sonarr", {}, 0)
+        self.assertEqual(stalled, 0)
+        self.assertNotIn("private-torrent-hash", str(state))
+        for now in range(300, 1801, 300):
+            state, stalled = ops.observe_queue(rows, "sonarr", state, now)
+        self.assertEqual(stalled, 1)
+        rows[0]["sizeleft"] = 99
+        state, stalled = ops.observe_queue(rows, "sonarr", state, 2100)
+        self.assertEqual(stalled, 0)
+        state, stalled = ops.observe_queue(rows, "sonarr", state, 10000)
+        self.assertEqual(stalled, 0)
+        rows[0]["status"] = "paused"
+        state, stalled = ops.observe_queue(rows, "sonarr", state, 10300)
+        self.assertEqual(state, {})
+        self.assertEqual(stalled, 0)
 
     def test_storage(self):
         with tempfile.TemporaryDirectory() as directory:

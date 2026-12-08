@@ -6,7 +6,14 @@ import sys
 import urllib.request
 
 from bootstrap import CONFIG, USERNAME, PASSWORD, jellyfin_auth_header, read_api_key, wait_until
-from stack_api import Api
+from stack_api import Api, ApiError
+
+STAGE = "initialization"
+
+
+def stage(label):
+    global STAGE
+    STAGE = label
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -46,6 +53,7 @@ def success(result):
 
 
 def configure_maintainerr(client, jellyfin_key, user_id, seerr_key, arr_keys):
+    stage("Maintainerr existing settings")
     current = client.request("/api/settings")
     if not isinstance(current, dict) or current.get("media_server_type") not in (None, "", "jellyfin", "Jellyfin"):
         raise ValueError("Existing media-server configuration")
@@ -71,16 +79,20 @@ def configure_maintainerr(client, jellyfin_key, user_id, seerr_key, arr_keys):
             raise ValueError("Existing Arr configuration")
         planned[service] = (desired, bool(rows))
     # All conflicts checked before writes. No rule, collection, deletion or media APIs.
+    stage("Maintainerr Jellyfin test/save")
     success(client.request("/api/settings/jellyfin/test", "POST", jf))
     if not old.get("jellyfin_url"):
         success(client.request("/api/settings/jellyfin", "POST", jf))
     for service, (desired, exists) in planned.items():
+        stage("Maintainerr " + service + " test/save")
         success(client.request("/api/settings/test/" + service, "POST", desired))
         if not exists:
             success(client.request("/api/settings/" + service, "POST", desired))
+    stage("Maintainerr Seerr test/save")
     success(client.request("/api/settings/test/seerr", "POST", seerr))
     if not old_seerr.get("url"):
         success(client.request("/api/settings/seerr", "POST", seerr))
+    stage("Maintainerr safe settings")
     success(client.request("/api/settings", "PATCH", {"download_client_delete_data": False}))
     if client.request("/api/settings").get("download_client_delete_data") is not False:
         raise ValueError("Unsafe download-client setting")
@@ -89,27 +101,33 @@ def configure_maintainerr(client, jellyfin_key, user_id, seerr_key, arr_keys):
 def main(services):
     if not services or set(services) - {"suggestarr", "maintainerr"}:
         raise ValueError("Invalid assistant request")
+    stage("Jellyfin administrator login")
     jellyfin = api("http://jellyfin:8096")
     login = jellyfin.request("/Users/AuthenticateByName", "POST",
                              {"Username": USERNAME, "Pw": PASSWORD}, jellyfin_auth_header())
     headers = jellyfin_auth_header(login["AccessToken"])
     user_id = login["User"]["Id"]
+    stage("Seerr API key and status")
     seerr_key = json.loads((CONFIG / "seerr/settings.json").read_text())["main"]["apiKey"]
     if not seerr_key:
         raise ValueError("Missing Seerr key")
     api("http://seerr:5055/api/v1").request("/status", headers={"X-Api-Key": seerr_key})
     result = {"completed": []}
     if "suggestarr" in services:
+        stage("SuggestArr dedicated Jellyfin key")
         key = dedicated_key(jellyfin, headers, "Jelly Stack SuggestArr")
         result["suggestarr"] = {"jellyfin": key, "seerr": seerr_key}
         result["completed"].append("suggestarr")
     if "maintainerr" in services:
+        stage("Maintainerr dedicated Jellyfin key")
         key = dedicated_key(jellyfin, headers, "Jelly Stack Maintainerr")
         client = api("http://maintainerr:6246")
+        stage("Maintainerr readiness")
         wait_until("Maintainerr readiness", lambda: client.request("/api/health/ready"))
         configure_maintainerr(client, key, user_id, seerr_key,
                              {name: read_api_key(name) for name in ("radarr", "sonarr")})
         result["completed"].append("maintainerr")
+    stage("Private connection result")
     os.umask(0o077)
     with Path("/assistant-output/connections.json").open("x") as stream:
         json.dump(result, stream)
@@ -118,6 +136,7 @@ def main(services):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except Exception:
-        # App replies may contain credentials; do not echo exceptions.
-        raise SystemExit("Assistant connection provisioning failed; review service settings privately.") from None
+    except Exception as error:
+        # Never echo upstream replies or exception text; stage and HTTP code are safe.
+        status = f", HTTP {error.status}" if isinstance(error, ApiError) and error.status else ""
+        raise SystemExit(f"Assistant connection provisioning failed at {STAGE} ({type(error).__name__}{status}).") from None
