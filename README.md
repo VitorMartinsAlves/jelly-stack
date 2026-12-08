@@ -152,6 +152,10 @@ By default, the bootstrap creates Brazilian Portuguese 1080p and 4K profiles, in
 
 Enable `BAZARR_ENABLED=true` for subtitle management, `QBITTORRENT_ENABLED=true` for an additional download client, or `DASHBOARD_ENABLED=true` for a local service launcher with HTTP readiness indicators. All three are off by default and bind to loopback. Deluge remains the default; opt in to automatic qBittorrent and Bazarr setup using the installer or the documented settings. See [optional add-on setup](docs/advanced.md#optional-add-ons) before enabling them.
 
+### Recyclarr (optional)
+
+Set `RECYCLARR_ENABLED=true` in `.env` and run `sudo bash deploy.sh`. The installer generates a private server key and discovers Radarr/Sonarr API keys automatically. Recyclarr initially manages only TRaSH quality size limits, not language scores, existing profiles, naming or custom formats. Size limits affect release eligibility. The default schedule is 04:00 in the configured time zone. Preview changes with `sudo bash scripts/compose.sh exec -T recyclarr recyclarr sync --preview`; apply manually with the same command without `--preview`. No ports are published. Edit `config/recyclarr/recyclarr.yml` and `settings.yml` to customize; restart after changing settings. Existing configuration is preserved. To prevent scheduled changes, disable the add-on and redeploy, or set `server.schedule.enabled: false` in its settings and restart. Backups include its private configuration. See the [Recyclarr documentation](https://recyclarr.dev/).
+
 ## Configuration
 
 All deployment settings are managed through [`.env.example`](.env.example). Use literal values without leading quotes, dollar-sign interpolation, surrounding whitespace or inline comments. Place comments on separate lines.

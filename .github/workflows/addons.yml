@@ -24,7 +24,7 @@ jobs:
     steps:
       - name: Resolve registry manifest digests
         run: |
-          for image in lscr.io/linuxserver/bazarr:latest@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6 lscr.io/linuxserver/qbittorrent:latest@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163 qmcgaw/gluetun:latest@sha256:80faf355d0449c1074db78fdde44601cacf177f00e00f200cc315d0a9fcebd83; do
+          for image in lscr.io/linuxserver/bazarr:latest@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6 lscr.io/linuxserver/qbittorrent:latest@sha256:bed7ec2b4268d7a904c864440a78c18ecc53e6b7e054413e9d1c99afb8c7f163 qmcgaw/gluetun:latest@sha256:80faf355d0449c1074db78fdde44601cacf177f00e00f200cc315d0a9fcebd83 ghcr.io/recyclarr/recyclarr:9.0.0@sha256:4973d11b18b5ef09fb226f4161eecb16434ff7e6b43c56d50fceb52fb22c66c7; do
             digest="$(docker buildx imagetools inspect "$image" | awk '$1=="Digest:" && !seen {print $2; seen=1}')"
             [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
             printf '%s@%s\n' "$image" "$digest"
@@ -39,7 +39,7 @@ jobs:
       - name: Prepare isolated add-on environment
         run: |
           cp .env.example .env
-          sed -i 's/^STACK_ADMIN_PASSWORD=.*/STACK_ADMIN_PASSWORD=ci-addons-test-password-123/;s/^BAZARR_ENABLED=.*/BAZARR_ENABLED=true/;s/^QBITTORRENT_ENABLED=.*/QBITTORRENT_ENABLED=true/;s/^DASHBOARD_ENABLED=.*/DASHBOARD_ENABLED=true/;s/^BAZARR_AUTO_CONFIGURE=.*/BAZARR_AUTO_CONFIGURE=true/;s/^QBITTORRENT_AUTO_CONFIGURE=.*/QBITTORRENT_AUTO_CONFIGURE=true/;s/^DOWNLOAD_CLIENT=.*/DOWNLOAD_CLIENT=qbittorrent/;s|^DATA_ROOT=.*|DATA_ROOT=/mnt/jelly-addons|' .env
+          sed -i 's/^STACK_ADMIN_PASSWORD=.*/STACK_ADMIN_PASSWORD=ci-addons-test-password-123/;s/^BAZARR_ENABLED=.*/BAZARR_ENABLED=true/;s/^QBITTORRENT_ENABLED=.*/QBITTORRENT_ENABLED=true/;s/^DASHBOARD_ENABLED=.*/DASHBOARD_ENABLED=true/;s/^RECYCLARR_ENABLED=.*/RECYCLARR_ENABLED=true/;s/^BAZARR_AUTO_CONFIGURE=.*/BAZARR_AUTO_CONFIGURE=true/;s/^QBITTORRENT_AUTO_CONFIGURE=.*/QBITTORRENT_AUTO_CONFIGURE=true/;s/^DOWNLOAD_CLIENT=.*/DOWNLOAD_CLIENT=qbittorrent/;s|^DATA_ROOT=.*|DATA_ROOT=/mnt/jelly-addons|' .env
       - name: Deploy all services and verify provisioning
         run: |
           sudo bash deploy.sh > "$RUNNER_TEMP/deploy.log" 2>&1 || { cat "$RUNNER_TEMP/deploy.log"; exit 1; }
@@ -52,6 +52,34 @@ jobs:
           assert len(status) == 8 and all(status.values()), status
           PY
           sudo python3 scripts/check-health.py
+      - name: Verify Recyclarr health and safe provisioning
+        run: |
+          test "$(docker inspect -f '{{.State.Health.Status}}' jelly-recyclarr)" = healthy
+          sudo python3 scripts/init-recyclarr.py configure
+          sudo python3 - <<'PY'
+          import json, pathlib
+          root = pathlib.Path('config/recyclarr')
+          for name in ('server-api-key', 'settings.yml', 'recyclarr.yml'):
+              assert (root / name).stat().st_mode & 0o777 == 0o600
+          config = json.loads((root / 'recyclarr.yml').read_text())
+          for service in ('radarr', 'sonarr'):
+              assert set(config[service]['jelly-stack-' + service]) == {'base_url', 'api_key', 'quality_definition'}
+          PY
+          sudo bash scripts/compose.sh exec -T recyclarr recyclarr sync --preview
+          sudo python3 - <<'PY'
+          import json, subprocess, urllib.request, xml.etree.ElementTree as ET
+          def profiles():
+              result = {}
+              for service, port in (("radarr",7878),("sonarr",8989)):
+                  key = ET.parse(f"config/{service}/config.xml").findtext("ApiKey")
+                  request = urllib.request.Request(f"http://127.0.0.1:{port}/api/v3/qualityprofile", headers={"X-Api-Key":key})
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      result[service] = json.load(response)
+              return result
+          before = profiles()
+          subprocess.run(["bash", "scripts/compose.sh", "exec", "-T", "recyclarr", "recyclarr", "sync"], check=True)
+          assert profiles() == before, "Recyclarr changed existing quality profiles"
+          PY
       - name: Verify qBittorrent integration persisted
         run: |
           sudo python3 - <<'PY'
@@ -105,7 +133,7 @@ jobs:
           trap - EXIT
           sudo bash scripts/compose.sh --profile bootstrap run --rm --no-deps bootstrap >/dev/null
           sudo python3 scripts/check-health.py
-          for service in bazarr qbittorrent dashboard; do
+          for service in bazarr qbittorrent dashboard recyclarr; do
             docker inspect -f '{{.Config.Image}}' "jelly-$service" | grep -q '^jelly-stack-rollback/'
           done
       - name: Record tested upstream image digests

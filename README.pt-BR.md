@@ -42,3 +42,7 @@ sudo bash restore.sh backups/snapshot-...
 O rollback depende dos snapshots e imagens locais preservadas; não restaura mídia nem código Git. Não exponha interfaces administrativas ou arquivos de credenciais à internet.
 
 Consulte o [README em inglês](README.md) para todos os detalhes de configuração, VPN, segurança, diagnóstico, backup e testes.
+
+## Recyclarr (opcional)
+
+Defina `RECYCLARR_ENABLED=true` no `.env` e execute `sudo bash deploy.sh`. O instalador gera a chave privada do servidor e obtém as chaves do Radarr/Sonarr automaticamente. A configuração inicial sincroniza apenas os limites de tamanho recomendados pelo TRaSH, sem substituir perfis PT-BR, formatos personalizados, pontuações ou nomes. Esses limites podem alterar quais lançamentos são aceitos. O agendamento padrão é às 04h no fuso configurado. Use `sudo bash scripts/compose.sh exec -T recyclarr recyclarr sync --preview` para visualizar alterações e retire `--preview` para aplicar manualmente. Nenhuma porta é publicada. A configuração fica em `config/recyclarr/`, é incluída nos backups e não é sobrescrita pelo instalador. Para desativar a sincronização agendada, defina `server.schedule.enabled: false` em `settings.yml` e reinicie o serviço, ou desative o add-on e execute o deploy novamente.
