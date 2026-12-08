@@ -124,6 +124,11 @@ for dir in \
   install -d -o "$PUID" -g "$PGID" -m 2775 "$dir"
 done
 
+# Seed optional media assistants before starting containers; never replace user settings.
+if [[ "$(read_env SUGGESTARR_ENABLED)" == true || "$(read_env MAINTAINERR_ENABLED)" == true ]]; then
+  python3 scripts/init-media-assistants.py
+fi
+
 # Generate the private Recyclarr server key before starting the container.
 if [[ "$(read_env RECYCLARR_ENABLED)" == true ]]; then
   python3 scripts/init-recyclarr.py prepare

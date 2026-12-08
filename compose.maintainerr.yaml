@@ -1,0 +1,29 @@
+services:
+  maintainerr:
+    image: ghcr.io/maintainerr/maintainerr:3.33.0
+    container_name: jelly-maintainerr
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: ${TZ:-America/Sao_Paulo}
+      TELEMETRY: "off"
+    volumes:
+      - type: bind
+        source: ./config/maintainerr
+        target: /opt/data
+    ports:
+      - "127.0.0.1:6246:6246"
+    networks: [media]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "/opt/app/healthcheck.sh"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

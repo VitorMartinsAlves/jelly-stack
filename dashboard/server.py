@@ -21,6 +21,10 @@ if os.getenv("BAZARR_ENABLED") == "true":
     SERVICES["Bazarr"] = ("bazarr", 6767, "/")
 if os.getenv("QBITTORRENT_ENABLED") == "true":
     SERVICES["qBittorrent"] = ("gluetun" if VPN else "qbittorrent", 8080, "/")
+if os.getenv("SUGGESTARR_ENABLED") == "true":
+    SERVICES["SuggestArr"] = ("suggestarr", 5000, "/api/health/live")
+if os.getenv("MAINTAINERR_ENABLED") == "true":
+    SERVICES["Maintainerr"] = ("maintainerr", 6246, "/api/health/ready")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

@@ -30,6 +30,8 @@ bazarr_enabled="$(read_env BAZARR_ENABLED)"
 qbittorrent_enabled="$(read_env QBITTORRENT_ENABLED)"
 dashboard_enabled="$(read_env DASHBOARD_ENABLED)"
 recyclarr_enabled="$(read_env RECYCLARR_ENABLED)"
+suggestarr_enabled="$(read_env SUGGESTARR_ENABLED)"
+maintainerr_enabled="$(read_env MAINTAINERR_ENABLED)"
 gpu_mode="$(read_env JELLYFIN_GPU)"
 gpu_mode="${gpu_mode:-none}"
 storage_mode="$(read_env STORAGE_MODE)"
@@ -51,7 +53,7 @@ unset TZ PUID PGID STORAGE_MODE DATA_ROOT DOWNLOADS_PATH MOVIES_PATH TV_PATH WEB
   RADARR_ADMIN_PASSWORD SONARR_ADMIN_PASSWORD PROWLARR_ADMIN_PASSWORD DELUGE_ADMIN_PASSWORD \
   JELLYFIN_UI_CULTURE JELLYFIN_METADATA_COUNTRY JELLYFIN_METADATA_LANGUAGE MEDIA_LANGUAGE DEFAULT_QUALITY_PROFILE \
   JELLYFIN_GPU JELLYFIN_RENDER_DEVICE JELLYFIN_RENDER_GID \
-  BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED RECYCLARR_ENABLED DELUGE_AUTO_CONFIGURE \
+  BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED RECYCLARR_ENABLED SUGGESTARR_ENABLED MAINTAINERR_ENABLED DELUGE_AUTO_CONFIGURE \
   DOWNLOAD_CLIENT QBITTORRENT_AUTO_CONFIGURE QBITTORRENT_ADMIN_PASSWORD BAZARR_AUTO_CONFIGURE BAZARR_ADMIN_PASSWORD BAZARR_API_KEY \
   COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE
 
@@ -104,6 +106,15 @@ fi
 if [[ "$recyclarr_enabled" == true ]]; then
   compose_args+=(-f "$ROOT/compose.recyclarr.yaml")
   mode+="-recyclarr"
+fi
+
+if [[ "$suggestarr_enabled" == true ]]; then
+  compose_args+=(-f "$ROOT/compose.suggestarr.yaml")
+  mode+="-suggestarr"
+fi
+if [[ "$maintainerr_enabled" == true ]]; then
+  compose_args+=(-f "$ROOT/compose.maintainerr.yaml")
+  mode+="-maintainerr"
 fi
 
 lock="$ROOT/compose.images.$mode.yaml"

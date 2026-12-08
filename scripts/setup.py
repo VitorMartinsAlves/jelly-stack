@@ -19,6 +19,8 @@ MESSAGES = {
         "subtitles": "Enable automatic Bazarr subtitle setup (yes/no)",
         "dashboard": "Enable the local read-only dashboard (yes/no)",
         "recyclarr": "Enable Recyclarr quality size synchronization (yes/no)",
+        "suggestarr": "Enable SuggestArr recommendations (manual setup) (yes/no)",
+        "maintainerr": "Enable Maintainerr library maintenance (manual setup) (yes/no)",
         "invalid_bool": "Choose yes or no.",
         "uid": "Media owner UID",
         "gid": "Media owner GID",
@@ -42,6 +44,8 @@ MESSAGES = {
         "subtitles": "Ativar configuração automática de legendas do Bazarr (sim/não)",
         "dashboard": "Ativar painel local de somente leitura (sim/não)",
         "recyclarr": "Ativar sincronização de tamanhos de qualidade do Recyclarr (sim/não)",
+        "suggestarr": "Ativar recomendações do SuggestArr (configuração manual) (sim/não)",
+        "maintainerr": "Ativar manutenção de biblioteca do Maintainerr (configuração manual) (sim/não)",
         "invalid_bool": "Escolha sim ou não.",
         "uid": "UID do proprietário da mídia",
         "gid": "GID do proprietário da mídia",
@@ -94,6 +98,8 @@ def prepare(root, language=None):
     subtitles = yes_no(prompt(messages["subtitles"], default_no), messages)
     dashboard = yes_no(prompt(messages["dashboard"], default_no), messages)
     recyclarr = yes_no(prompt(messages["recyclarr"], default_no), messages)
+    suggestarr = yes_no(prompt(messages["suggestarr"], default_no), messages)
+    maintainerr = yes_no(prompt(messages["maintainerr"], default_no), messages)
     updates = {
         "DOWNLOAD_CLIENT": client,
         "QBITTORRENT_ENABLED": "true" if client == "qbittorrent" else "false",
@@ -102,6 +108,8 @@ def prepare(root, language=None):
         "BAZARR_AUTO_CONFIGURE": subtitles,
         "DASHBOARD_ENABLED": dashboard,
         "RECYCLARR_ENABLED": recyclarr,
+        "SUGGESTARR_ENABLED": suggestarr,
+        "MAINTAINERR_ENABLED": maintainerr,
         "PUID": prompt(messages["uid"], uid if uid != "0" else "1000"),
         "PGID": prompt(messages["gid"], gid if gid != "0" else "1000"),
         "TZ": prompt(messages["timezone"], "Etc/UTC" if english else "America/Sao_Paulo"),
