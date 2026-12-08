@@ -15,11 +15,31 @@ An automated Docker Compose media stack for Jellyfin, Seerr, Radarr, Sonarr, Pro
 [![VPN](https://img.shields.io/badge/VPN-Optional-0891B2)](#optional-vpn)
 [![Storage](https://img.shields.io/badge/Storage-Hardlink_ready-7C3AED)](#storage-and-hardlinks)
 
-[Quick start](#quick-start) · [What's included](#whats-included) · [Storage](#storage-and-hardlinks) · [VPN](#optional-vpn) · [FAQ](#faq) · [Português (Brasil)](README.pt-BR.md)
+[Project website](https://vitormartinsalves.github.io/jelly-stack/) · [Roadmap](#roadmap-and-resume-point) · [Quick start](#quick-start) · [What's included](#whats-included) · [Storage](#storage-and-hardlinks) · [VPN](#optional-vpn) · [FAQ](#faq) · [Português (Brasil)](README.pt-BR.md)
 
 </div>
 
 ---
+
+## Roadmap and resume point
+
+The [detailed roadmap](ROADMAP.md) is the source of truth. Resume from the first unchecked acceptance criterion; do not mark a task complete before the exact PR commit passes its tests.
+
+| Stage | Work | Status / acceptance criteria |
+| --- | --- | --- |
+| 0 | Core stack, backups, Recyclarr | Merged; [Recyclarr sync and rollback evidence](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47947771697) |
+| 1 | SuggestArr and Maintainerr | [PR #18](https://github.com/VitorMartinsAlves/jelly-stack/pull/18) merged; [startup and rollback CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47955151079); immutable pins now added, pending revalidation |
+| 2 | Operational diagnostics | Port preflight, indexer/client/queue checks, storage report, optional ntfy alerts implemented; pending CI and live validation |
+| 3 | Automatic SuggestArr setup | Pending: dedicated Jellyfin key, Seerr credential, optional operator-provided TMDb key; no job runs before approval |
+| 4 | Automatic Maintainerr setup | Pending: supported settings API, connection tests, no rules/deletion actions, preserve existing configuration |
+| 5 | Recyclarr PT-BR formats | Pending: verify guide IDs and language semantics for both apps; opt-in managed profiles, preview, profile preservation and real sync tests |
+| 6 | Indexer wizard and diagnostics | Read-only diagnosis implemented; guided authorized source setup, connection test and error classification pending |
+| 7 | Download/storage monitoring | Queue and disk snapshots implemented; historical progress, client-specific diagnosis, safe migration and dashboard integration pending |
+| 8 | Centralized notifications | Optional combined ntfy warnings implemented; event routing, delivery tests and provider adapters pending |
+| 9 | Public website and admin UI | Public site redesigned; authenticated administrative actions and visual metrics remain pending |
+| 10 | Stable release | Audit security, CI, real GPU/VPN/remote backup validation and publish v1.0.0 |
+
+**Next resume point:** finish CI for stage 2 and site, then implement stages 3–5 separately. Keep API keys private, avoid automatic deletion, and never replace operator-managed profiles. Every PR must update the roadmap with its test links and remaining blockers.
 
 ## Why Jelly Stack?
 
@@ -45,7 +65,13 @@ Designed for Linux homelabs, home media servers and VPS deployments. The project
 | [Sonarr](https://sonarr.tv/) | Organize and manage TV series | 8989 |
 | [Prowlarr](https://prowlarr.com/) | Manage and synchronize indexers | 9696 |
 | [Deluge](https://deluge-torrent.org/) | BitTorrent download client | 8112 |
-| [Gluetun](https://github.com/qdm12/gluetun) | Optional VPN gateway for Deluge | — |
+| [Gluetun](https://github.com/qdm12/gluetun) | Optional VPN gateway for download clients | — |
+| qBittorrent | Optional download client | 8080 |
+| Bazarr | Optional subtitle automation | 6767 |
+| Recyclarr | Optional quality-size synchronization | — |
+| SuggestArr | Optional recommendations | 5000 |
+| Maintainerr | Optional library maintenance | 6246 |
+| Dashboard | Optional local service launcher | 8780 |
 
 ### How the services work together
 
@@ -78,7 +104,7 @@ For guided first-install configuration on a Linux terminal, run `python3 scripts
 - Linux host with Docker Engine and Docker Compose **2.24.4+** recommended (required for shared storage or VPN mode).
 - Git, Bash, Python 3 (for update/restore operations), GNU coreutils, tar, and util-linux (`flock`).
 - Administrative access via `sudo` and sufficient storage for media, containers and backups.
-- x86-64 is exercised by the GitHub-hosted integration tests. Other architectures, including ARM64, depend on upstream image support and have not been verified by this CI.
+- x86-64 and ARM64 are exercised by CI; the full optional add-on smoke test runs on x86-64. Upstream image support and hardware capabilities still apply.
 
 See [Docker's installation documentation](https://docs.docker.com/engine/install/) if Docker is not installed.
 
@@ -333,3 +359,7 @@ If Jelly Stack helps your homelab, consider starring the repository and sharing 
 [Back to top](#jelly-stack--self-hosted-jellyfin-media-server-with-docker-compose)
 
 </div>
+
+### Operational diagnostics
+
+Run `sudo python3 scripts/operations.py ports` before deployment (also invoked automatically by deploy) and `sudo python3 scripts/operations.py report` for a read-only JSON report. It checks published ports, media filesystem free space, active indexers, download clients and the first 250 queue entries per Arr. Queue flags are indicators, not proof of a stuck torrent. It does not reveal titles, credentials or upstream response bodies. Use `sudo python3 scripts/check-health.py --diagnostics --notify` for combined state-change ntfy alerts, or `python3 scripts/schedule.py preview --diagnostics --notify` before installing the timer. Default storage warnings: less than 10 GiB free or at least 90% used. No media is deleted.

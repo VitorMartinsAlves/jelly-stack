@@ -51,6 +51,7 @@ jobs:
           python3 tests/test_setup.py
           python3 tests/test_recyclarr.py
           python3 tests/test_media_assistants.py
+          python3 tests/test_operations.py
 
       - name: Render and validate direct Compose mode
         run: |

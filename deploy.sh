@@ -77,6 +77,7 @@ fi
 
 # Faça a validação do Compose antes de criar diretórios ou alterar permissões.
 bash "$ROOT/scripts/compose.sh" config -q >/dev/null
+python3 scripts/operations.py ports >&2 || fail "Port preflight failed; resolve conflicts before deploying."
 
 # Refuse unsafe or public backup directories before touching application data.
 python3 scripts/snapshot_guard.py prepare

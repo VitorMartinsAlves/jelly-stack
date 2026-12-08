@@ -2,60 +2,55 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jelly Stack — Automated Jellyfin Media Server with Docker Compose</title>
-<meta name="description" content="Deploy a self-hosted Jellyfin media server with Seerr, Radarr, Sonarr, Prowlarr and Deluge. Automated setup, hardlinks, optional Gluetun VPN and recovery tools.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jelly Stack — Automated Jellyfin Docker Compose Media Server</title>
+<meta name="description" content="Self-host Jellyfin, Seerr, Radarr, Sonarr and Prowlarr with one automated Docker Compose deployment. Optional VPN, recommendations, subtitles, hardlinks, backups and rollback.">
 <link rel="canonical" href="https://vitormartinsalves.github.io/jelly-stack/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Jelly Stack — Your media. Your server. One deployment.">
-<meta property="og:description" content="An automated Docker Compose media stack with Jellyfin, Seerr, the Arr applications, Deluge and optional VPN.">
+<meta property="og:title" content="Jelly Stack — Your media, your infrastructure.">
+<meta property="og:description" content="A modular, self-hosted Jellyfin media server for Linux and Docker Compose.">
 <meta property="og:url" content="https://vitormartinsalves.github.io/jelly-stack/">
-<meta name="twitter:card" content="summary">
-<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-<meta name="theme-color" content="#101827">
-<style>
-:root{color-scheme:dark;--bg:#101827;--panel:#162336;--line:#2a3b52;--muted:#b7c7d9;--text:#f0f6ff;--accent:#64e5d1;--purple:#b9a7ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,sans-serif}a{color:var(--accent);text-underline-offset:4px}a:focus-visible{outline:3px solid var(--purple);outline-offset:4px}main,nav,footer{width:min(1040px,calc(100% - 40px));margin:auto}nav{display:flex;justify-content:space-between;align-items:center;padding:24px 0;border-bottom:1px solid var(--line)}.brand{font-weight:800;text-decoration:none;font-size:1.15rem;color:var(--text)}.brand span{color:var(--accent)}.hero{padding:80px 0 54px}.eyebrow{color:var(--accent);font-weight:700;letter-spacing:.09em;text-transform:uppercase;font-size:.8rem}h1{font-size:clamp(2.4rem,6vw,4.5rem);line-height:1.05;letter-spacing:-.055em;max-width:900px;margin:16px 0 24px}h2{font-size:clamp(1.6rem,4vw,2.15rem);line-height:1.2;letter-spacing:-.025em}h3{margin:0 0 8px;font-size:1.1rem}p{color:var(--muted)}.lead{font-size:1.22rem;max-width:720px}.actions{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0}.button{display:inline-block;border:1px solid var(--line);padding:12px 20px;border-radius:9px;text-decoration:none;font-weight:700;color:var(--text)}.primary{background:var(--accent);color:#0a2427;border-color:var(--accent)}section{padding:38px 0;border-top:1px solid var(--line)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.tile{padding:21px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.tile p{margin:0}.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none}.chips li{border:1px solid var(--line);padding:5px 12px;border-radius:999px;color:var(--muted)}pre{background:#0a1220;border:1px solid var(--line);padding:23px;border-radius:12px;overflow:auto;color:#d5f5f0;font:14px/1.8 ui-monospace,monospace}code{font-family:ui-monospace,monospace}details{padding:16px 0;border-bottom:1px solid var(--line)}summary{cursor:pointer;font-weight:650}footer{padding:30px 0 50px;color:var(--muted);font-size:.9rem}@media(max-width:600px){.hero{padding:48px 0 36px}.grid{grid-template-columns:1fr}}
-</style>
+<meta property="og:image" content="https://vitormartinsalves.github.io/jelly-stack/assets/social.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#090b14">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Jelly Stack","applicationCategory":"MultimediaApplication","operatingSystem":"Linux","url":"https://vitormartinsalves.github.io/jelly-stack/","downloadUrl":"https://github.com/VitorMartinsAlves/jelly-stack","license":"https://github.com/VitorMartinsAlves/jelly-stack/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script src="assets/site.js" defer></script>
 </head>
 <body>
-<nav aria-label="Main navigation"><a class="brand" href="./"><img src="assets/logo.svg" width="30" height="30" alt="" style="vertical-align:middle;margin-right:8px"><span>Jelly</span> Stack</a><a href="https://github.com/VitorMartinsAlves/jelly-stack">GitHub repository</a></nav>
-<main>
-<header class="hero">
-<div class="eyebrow">Self-hosted media infrastructure · Linux · Docker Compose</div>
-<h1>Your Jellyfin media server. One deployment.</h1>
-<p class="lead">Jelly Stack is an automated Jellyfin media server stack that connects Seerr, Radarr, Sonarr, Prowlarr and Deluge, with optional Gluetun VPN routing. Build a personal media server without manually wiring every application.</p>
-<div class="actions"><a class="button primary" href="#install">Get started</a><a class="button" href="https://github.com/VitorMartinsAlves/jelly-stack#readme">Read the full documentation</a></div>
-<ul class="chips" aria-label="Included applications"><li>Jellyfin</li><li>Seerr</li><li>Radarr</li><li>Sonarr</li><li>Prowlarr</li><li>Deluge</li><li>Optional Gluetun</li></ul>
-</header>
-<section aria-labelledby="features"><h2 id="features">A practical Docker Compose media stack for your homelab</h2>
-<div class="grid">
-<article class="tile"><h3>Automated provisioning</h3><p>Initialize accounts, libraries, application connections and download categories through service APIs.</p></article>
-<article class="tile"><h3>Hardlink-ready storage</h3><p>A shared data mount lets library imports use hardlinks on a compatible filesystem. Separate drives remain supported.</p></article>
-<article class="tile"><h3>VPN is optional</h3><p>Deploy without a VPN or isolate Deluge's network through Gluetun using a compatible provider.</p></article>
-<article class="tile"><h3>Recovery tools</h3><p>Configuration snapshots, retained local image tags and attempted rollback help manage failed image updates.</p></article>
-<article class="tile"><h3>Private by default</h3><p>Administrative interfaces bind to loopback. Use a private network or SSH forwarding to access them.</p></article>
-<article class="tile"><h3>Repeatable operations</h3><p>Healthchecks, diagnostics, optional image digest locking and real-container integration tests support maintenance.</p></article>
-</div></section>
-<section aria-labelledby="install"><h2 id="install">Install Jelly Stack on Linux</h2><p>Install Git, Docker Engine and Docker Compose 2.24.4 or later, then clone the project and review the environment file. Python 3 is needed for update and recovery operations.</p>
-<pre><code>git clone https://github.com/VitorMartinsAlves/jelly-stack.git
-cd jelly-stack
-cp .env.example .env
-chmod 600 .env
-# Review .env: PUID, PGID, TZ, DATA_ROOT
-sudo bash ./deploy.sh</code></pre>
-<p>On a fresh installation, leaving STACK_ADMIN_PASSWORD set to CHANGE_ME generates a password. Keep the deployment output private. Open Jellyfin on port 8096 and Seerr on port 5055 on the server or through a secured tunnel.</p>
-<p><a href="https://github.com/VitorMartinsAlves/jelly-stack#quick-start">Full installation and remote-access guide</a></p></section>
-<section><h2>Choose a setup that fits your storage</h2><p>Use the shared layout when downloads and media are on the same filesystem, or configure separate paths for multiple disks. Existing files are not moved or deduplicated automatically. Default provisioning includes Brazilian Portuguese profiles; choose the appropriate language profile for other media.</p><a href="https://github.com/VitorMartinsAlves/jelly-stack#storage-and-hardlinks">Storage and hardlinks guide</a></section>
-<section><h2>Frequently asked questions</h2>
-<details open><summary>Is a VPN required?</summary><p>No. Direct mode is the default. The optional VPN routes only Deluge through Gluetun.</p></details>
-<details><summary>Does this project provide media or indexer accounts?</summary><p>No. It provides deployment and integration tooling. Configure authorized sources and use content you have the legal right to access.</p></details>
-<details><summary>Can I use my existing library?</summary><p>Yes, configure the host paths and review permissions first. Existing configuration migration and deduplication are not fully automated.</p></details>
-<details><summary>Does the update process back up my movies?</summary><p>No. Configuration snapshots exclude media. Maintain separate backups and retain the local images required for rollback.</p></details>
-<details><summary>Is this an official Jellyfin project?</summary><p>No. Jelly Stack is an independent integration of the listed applications.</p></details>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><nav class="wrap" aria-label="Main navigation"><a class="brand" href="./"><img src="assets/logo.svg" alt="" width="32" height="32">Jelly<span>Stack</span></a><div class="navlinks"><a href="#architecture">Architecture</a><a href="#services">Services</a><a href="#install">Install</a><a href="#roadmap">Roadmap</a></div><a class="button small" href="https://github.com/VitorMartinsAlves/jelly-stack">GitHub ↗</a></nav></header>
+<main id="main">
+<section class="hero wrap">
+<div class="hero-copy"><div class="kicker"><span class="dot"></span> OPEN SOURCE · SELF-HOSTED · LINUX</div><h1>Own your media.<br><span>Automate the rest.</span></h1><p class="intro">One modular Docker Compose stack for Jellyfin, media requests, library management, recommendations and recovery. Designed for the homelab you actually use.</p><div class="actions"><a class="button primary" href="#install">Deploy your stack →</a><a class="button" href="https://github.com/VitorMartinsAlves/jelly-stack#readme">Documentation</a></div><div class="meta">MIT licensed <i></i> Optional VPN <i></i> PT-BR ready</div></div>
+<div class="console" aria-label="Illustrative architecture, not live status"><div class="window"><span></span><span></span><span></span><b>JELLY STACK / ARCHITECTURE</b></div><div class="console-body"><div class="overline">MEDIA PIPELINE <span>ILLUSTRATION</span></div><div class="node mainnode"><span class="symbol">▶</span><div><strong>Jellyfin</strong><small>Personal media library</small></div></div><div class="connector"></div><div class="node"><span class="symbol violet">↗</span><div><strong>Seerr</strong><small>Discover & request</small></div></div><div class="connector"></div><div class="split"><div class="node"><span class="symbol amber">R</span><div><strong>Radarr</strong><small>Movies</small></div></div><div class="node"><span class="symbol blue">S</span><div><strong>Sonarr</strong><small>TV series</small></div></div></div><div class="connector"></div><div class="split"><div class="node"><span class="symbol">P</span><div><strong>Prowlarr</strong><small>Indexers</small></div></div><div class="node"><span class="symbol violet">↓</span><div><strong>Downloads</strong><small>Deluge / qBit</small></div></div></div><div class="console-foot">Optional: Recyclarr · SuggestArr · Maintainerr</div></div></div>
 </section>
-<section><h2>Explore the project</h2><p>Read the configuration reference, inspect the source, follow the CI results or share feedback on GitHub.</p><div class="actions"><a class="button primary" href="https://github.com/VitorMartinsAlves/jelly-stack">View Jelly Stack on GitHub</a><a class="button" href="https://github.com/VitorMartinsAlves/jelly-stack/blob/main/README.pt-BR.md" lang="pt-BR">Documentação em português</a></div></section>
+<div class="strip"><div class="wrap strip-inner"><div><strong>One</strong><span>deployment workflow</span></div><div><strong>Modular</strong><span>opt-in services</span></div><div><strong>Local-first</strong><span>private admin ports</span></div><div><strong>AMD64 / ARM64</strong><span>CI-tested core</span></div></div></div>
+<section class="wrap section" id="architecture"><div class="section-label">01 / WHY JELLY STACK</div><h2>Infrastructure that fits together.</h2><p class="sub">Spend less time copying API keys, fixing paths and rebuilding containers.</p><div class="cards"><article class="feature wide"><span class="glyph">01</span><h3>Automated provisioning</h3><p>Initialize accounts, libraries, root folders and core service connections through supported APIs. Rerun provisioning without wiping databases.</p><code>sudo bash deploy.sh</code></article><article class="feature"><span class="glyph">02</span><h3>Storage by design</h3><p>Shared mounts for hardlinks, or split paths for existing disks. No automatic media relocation.</p></article><article class="feature"><span class="glyph">03</span><h3>Private by default</h3><p>Local admin ports, optional Gluetun routing for downloads, and bounded container logging.</p></article><article class="feature"><span class="glyph">04</span><h3>Recover confidently</h3><p>Configuration snapshots, retained images, Restic support and tested rollback. Keep separate backups of media files.</p></article><article class="feature"><span class="glyph">05</span><h3>Built for PT-BR</h3><p>Brazilian Portuguese profiles, locale choices and bilingual setup documentation.</p></article><article class="feature"><span class="glyph">06</span><h3>Operational visibility</h3><p>Healthchecks, service dashboard, port preflight and read-only diagnostics for indexers, queues and disk capacity.</p></article></div></section>
+<section class="wrap section" id="services"><div class="section-label">02 / THE STACK</div><h2>Choose what you need.</h2><p class="sub">A focused core. Optional extensions without forcing every service onto your server.</p><div class="service-grid">
+<article class="service"><div class="service-icon">J</div><div><h3>Jellyfin</h3><p>Media streaming</p><small>Core · 8096</small></div></article>
+<article class="service"><div class="service-icon">S</div><div><h3>Seerr</h3><p>Discovery & requests</p><small>Core · 5055</small></div></article>
+<article class="service"><div class="service-icon">R</div><div><h3>Radarr</h3><p>Movie management</p><small>Core · 7878</small></div></article>
+<article class="service"><div class="service-icon">S</div><div><h3>Sonarr</h3><p>Series management</p><small>Core · 8989</small></div></article>
+<article class="service"><div class="service-icon">P</div><div><h3>Prowlarr</h3><p>Indexer management</p><small>Core · 9696</small></div></article>
+<article class="service"><div class="service-icon">D</div><div><h3>Deluge</h3><p>Download client</p><small>Core · 8112</small></div></article>
+<article class="service"><div class="service-icon">Q</div><div><h3>qBittorrent</h3><p>Alternative client</p><small>Optional · 8080</small></div></article>
+<article class="service"><div class="service-icon">B</div><div><h3>Bazarr</h3><p>Subtitle management</p><small>Optional · 6767</small></div></article>
+<article class="service"><div class="service-icon">R</div><div><h3>Recyclarr</h3><p>Quality size sync</p><small>Optional · Internal</small></div></article>
+<article class="service"><div class="service-icon">S</div><div><h3>SuggestArr</h3><p>Recommendations</p><small>Optional · 5000</small></div></article>
+<article class="service"><div class="service-icon">M</div><div><h3>Maintainerr</h3><p>Library maintenance</p><small>Optional · 6246</small></div></article>
+<article class="service"><div class="service-icon">G</div><div><h3>Gluetun</h3><p>Download VPN gateway</p><small>Optional · Internal</small></div></article>
+<article class="service"><div class="service-icon">⌘</div><div><h3>Dashboard</h3><p>Service launcher</p><small>Optional · 8780</small></div></article>
+</div><p class="note">SuggestArr and Maintainerr require initial service credentials; no automatic deletion rules are created. Recyclarr initially manages size limits only.</p></section>
+<section class="install section" id="install"><div class="wrap install-grid"><div><div class="section-label">03 / QUICK START</div><h2>From Git clone<br>to your own server.</h2><p class="sub">Linux, Docker Engine, Compose 2.24.4+, Git, Bash and Python 3.</p><ol class="steps"><li>Clone the repository.</li><li>Run the interactive setup wizard.</li><li>Deploy and keep the printed credentials private.</li></ol><a href="https://github.com/VitorMartinsAlves/jelly-stack#quick-start">Full installation guide ↗</a></div><div class="terminal"><div class="window"><span></span><span></span><span></span><b>TERMINAL</b><button id="copy" type="button">Copy</button></div><pre><code id="commands">git clone https://github.com/VitorMartinsAlves/jelly-stack.git
+cd jelly-stack
+python3 scripts/setup.py
+sudo bash deploy.sh</code></pre><div class="terminal-tip">Open Jellyfin :8096 and Seerr :5055 on the server. Use SSH forwarding for remote access.</div><span id="copy-status" role="status"></span></div></div></section>
+<section class="wrap section" id="roadmap"><div class="section-label">04 / DEVELOPMENT</div><h2>Built in the open.</h2><p class="sub">Track actual implementation, test evidence and the next resume point in the repository.</p><div class="road-grid"><article class="feature"><span class="stage">MERGED</span><h3>Core & recovery</h3><p>Media services, provisioning, optional clients, backup and rollback.</p><a href="https://github.com/VitorMartinsAlves/jelly-stack/actions">CI evidence ↗</a></article><article class="feature"><span class="stage">MERGED</span><h3>Media assistants</h3><p>Recyclarr, SuggestArr and Maintainerr deployments. External credentials and advanced rules are still manual.</p><a href="https://github.com/VitorMartinsAlves/jelly-stack/pull/18">Integration PR ↗</a></article><article class="feature"><span class="stage">IN DEVELOPMENT</span><h3>Next: deeper automation</h3><p>Assistant setup, PT-BR scoring, indexer wizard, queue and storage monitoring, administrative dashboard.</p><a href="https://github.com/VitorMartinsAlves/jelly-stack/blob/main/ROADMAP.md">Detailed roadmap ↗</a></article></div></section>
+<section class="wrap section faq"><div class="section-label">05 / FAQ</div><h2>Before you deploy.</h2><details><summary>Do I need a VPN?</summary><p>No. Direct mode is the default; optional Gluetun isolates supported download clients. Real provider validation remains necessary.</p></details><details><summary>Can I use my existing library?</summary><p>Yes. Configure paths and permissions. Keep backups; existing media is not automatically moved or deduplicated.</p></details><details><summary>Does Jelly Stack supply content?</summary><p>No. It is infrastructure only. Configure sources you are authorized to access.</p></details><details><summary>What is backed up?</summary><p>Application configuration and supported snapshots, not your movies and TV files. Back up media independently.</p></details><details><summary>Is this an official Jellyfin project?</summary><p>No. Jelly Stack is an independent open-source integration. Each upstream app retains its license.</p></details></section>
+<section class="wrap final"><h2>Your server. Your rules.</h2><p>Start with the core, extend it as your homelab grows.</p><div class="actions"><a class="button primary" href="https://github.com/VitorMartinsAlves/jelly-stack">Explore on GitHub →</a><a class="button" href="https://github.com/VitorMartinsAlves/jelly-stack/blob/main/README.pt-BR.md" lang="pt-BR">Documentação em português</a></div></section>
 </main>
-<footer>Jelly Stack · Independent self-hosted media integration project. Upstream applications retain their respective licenses. <a href="https://github.com/VitorMartinsAlves/jelly-stack/blob/main/SECURITY.md">Security policy</a>.</footer>
+<footer class="wrap"><span>Jelly Stack · Independent MIT-licensed integration.</span><a href="https://github.com/VitorMartinsAlves/jelly-stack/blob/main/SECURITY.md">Security</a><a href="https://github.com/VitorMartinsAlves/jelly-stack/issues">Issues</a></footer>
 </body>
 </html>

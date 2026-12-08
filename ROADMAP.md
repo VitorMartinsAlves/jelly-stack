@@ -28,7 +28,8 @@ Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [r
 ## 2 — Optional services
 
 - [x] Recyclarr optional integration merged in [PR #17](https://github.com/VitorMartinsAlves/jelly-stack/pull/17); [real preview, sync, profile preservation and rollback passed](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47947771697).
-- [ ] Validate SuggestArr and Maintainerr optional deployment, safe first-install configuration, persistent storage, backups and rollback; pin registry digests after verification. User-supplied integrations remain manual.
+- [x] SuggestArr/Maintainerr deployed and tested in [PR #18](https://github.com/VitorMartinsAlves/jelly-stack/pull/18); [full smoke run](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47955151079).
+- [ ] Revalidate immutable image pins obtained from the passing registry job (SuggestArr v3.6.0 and Maintainerr 3.33.0).
 - [ ] Assess Jellystat next, then Autobrr and Tdarr; include only compatible, maintainable, useful components.
 - [ ] Evaluate Jellyfin Vue and Kometa compatibility; document rationale if omitted.
 - [ ] For accepted services, add pinned images, loopback defaults, minimal privileges, healthchecks, persistence, installer options, update/rollback tests and documentation.
@@ -47,3 +48,17 @@ Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [r
 Physical GPU transcoding, real VPN credentials, actual external ntfy delivery, remote Restic storage and third-party database/torrent migration require infrastructure or explicit operator input. Record exact blockers and do not fabricate evidence or alter a user's live homelab. Continue independent tasks while blocked.
 
 Completion means the agreed scope has passed its applicable tests, accepted features are delivered (or omissions justified), no known blocking defects remain, and a release is published. Absolute absence of bugs is not a verifiable guarantee. Update this tracker with PR/run links as work progresses. Pause automated maintenance when these criteria are reached, or when the owner explicitly requests a pause.
+
+## 4 — Requested automation and resume checkpoint
+
+- [ ] Validate port preflight, queue/indexer/storage diagnostics and combined health alerts in the operations PR; test external port collision, running-stack redeploy, queue warnings and threshold boundaries. Implemented, awaiting CI.
+- [ ] SuggestArr: provision dedicated Jellyfin and Seerr connections on fresh opt-in setup; use only operator-provided TMDb key; preserve existing setup and require manual approval. Test actual authenticated integration and repeated setup.
+- [ ] Maintainerr: use supported settings endpoints, provision fresh Jellyfin/Arr/Seerr connections only on opt-in, no delete rules, no direct media mount, test persistence and API errors.
+- [ ] Recyclarr: verify current upstream TRaSH IDs and scores, design separate managed PT-BR profiles, preview first, verify existing profiles remain untouched, test real sync for Radarr and Sonarr.
+- [ ] Indexer setup: guided authorized-source configuration and per-indexer test/status classification, never log keys or bundle tracker credentials.
+- [ ] Download diagnostics: add historical progress observations and client-specific failure reasons; distinguish queueing/pauses from stalls.
+- [ ] Storage management: dashboard capacity by filesystem, hardlink feasibility, safe migration preview and explicit apply only.
+- [ ] Centralized notifications: verify real delivery using operator-provided HTTPS topic, add event routing and deduplication tests; no credentials in messages.
+- [ ] Public website: validate mobile/desktop, links, metadata and GitHub Pages publication. Redesign included in operations PR, awaiting validation.
+
+Resume at the first unverified item in this section. Update README's roadmap and this tracker with exact PR/CI evidence at every merge. Do not claim release readiness until external validation and the v1.0 gates pass.
