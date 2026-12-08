@@ -44,6 +44,34 @@ class AssistantTests(unittest.TestCase):
         assistants.seed(self.root, self.values)
         self.assertEqual(path.read_text(), "operator settings")
 
+    def test_opt_in_pending_and_finish(self):
+        self.values.update(SUGGESTARR_ENABLED="true", SUGGESTARR_AUTO_CONFIGURE="true",
+                           MAINTAINERR_ENABLED="true", MAINTAINERR_AUTO_CONFIGURE="true")
+        assistants.seed(self.root, self.values)
+        self.assertEqual(assistants.pending(self.root, self.values), ["suggestarr", "maintainerr"])
+        result = {"completed": ["suggestarr", "maintainerr"],
+                  "suggestarr": {"jellyfin": "test-jellyfin-key", "seerr": "test-seerr-key"}}
+        output = self.root / "result"
+        output.mkdir()
+        (output / "connections.json").write_text(json.dumps(result))
+        assistants.finish(self.root, self.values, output)
+        self.assertEqual(assistants.pending(self.root, self.values), [])
+        config = json.loads((self.root / "config/suggestarr/config.yaml").read_text())
+        self.assertEqual(config["JELLYFIN_API_URL"], "http://jellyfin:8096")
+        self.assertEqual(config["SEER_API_URL"], "http://seerr:5055")
+        self.assertTrue(config["REQUIRE_REQUEST_APPROVAL"])
+        self.assertFalse(config["SETUP_COMPLETED"])
+        self.assertNotIn("TMDB_API_KEY", config)
+        assistants.seed(self.root, self.values)
+        self.assertEqual(assistants.pending(self.root, self.values), [])
+
+    def test_changed_seed_not_overwritten(self):
+        self.values.update(SUGGESTARR_ENABLED="true", SUGGESTARR_AUTO_CONFIGURE="true")
+        assistants.seed(self.root, self.values)
+        (self.root / "config/suggestarr/config.yaml").write_text('{"operator": true}')
+        with self.assertRaises(ValueError):
+            assistants.pending(self.root, self.values)
+
     def test_existing_database_not_seeded(self):
         directory = self.root / "config/suggestarr"
         directory.mkdir()

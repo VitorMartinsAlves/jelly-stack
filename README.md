@@ -30,8 +30,8 @@ The [detailed roadmap](ROADMAP.md) is the source of truth. Resume from the first
 | 0 | Core stack, backups, Recyclarr | Merged; [Recyclarr sync and rollback evidence](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47947771697) |
 | 1 | SuggestArr and Maintainerr | [PR #18](https://github.com/VitorMartinsAlves/jelly-stack/pull/18) merged; [startup and rollback CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47955151079); immutable pins now added, pending revalidation |
 | 2 | Operational diagnostics | Port preflight, indexer/client/queue checks, storage report, optional ntfy alerts implemented; pending CI and live validation |
-| 3 | Automatic SuggestArr setup | Pending: dedicated Jellyfin key, Seerr credential, optional operator-provided TMDb key; no job runs before approval |
-| 4 | Automatic Maintainerr setup | Pending: supported settings API, connection tests, no rules/deletion actions, preserve existing configuration |
+| 3 | Automatic SuggestArr setup | Opt-in fresh connection provisioning implemented; pending real integration CI; operator still completes setup and provides TMDb key |
+| 4 | Automatic Maintainerr setup | Opt-in fresh Jellyfin/Arr/Seerr connection provisioning implemented; no deletion rules; pending real integration CI |
 | 5 | Recyclarr PT-BR formats | Pending: verify guide IDs and language semantics for both apps; opt-in managed profiles, preview, profile preservation and real sync tests |
 | 6 | Indexer wizard and diagnostics | Read-only diagnosis implemented; guided authorized source setup, connection test and error classification pending |
 | 7 | Download/storage monitoring | Queue and disk snapshots implemented; historical progress, client-specific diagnosis, safe migration and dashboard integration pending |
@@ -39,7 +39,7 @@ The [detailed roadmap](ROADMAP.md) is the source of truth. Resume from the first
 | 9 | Public website and admin UI | Public site redesigned; authenticated administrative actions and visual metrics remain pending |
 | 10 | Stable release | Audit security, CI, real GPU/VPN/remote backup validation and publish v1.0.0 |
 
-**Next resume point:** finish CI for stage 2 and site, then implement stages 3–5 separately. Keep API keys private, avoid automatic deletion, and never replace operator-managed profiles. Every PR must update the roadmap with its test links and remaining blockers.
+**Next resume point:** finish CI for stages 2–4 and site, then implement stage 5. Keep API keys private, avoid automatic deletion, and never replace operator-managed profiles. Every PR must update the roadmap with its test links and remaining blockers.
 
 ## Why Jelly Stack?
 
@@ -363,3 +363,5 @@ If Jelly Stack helps your homelab, consider starring the repository and sharing 
 ### Operational diagnostics
 
 Run `sudo python3 scripts/operations.py ports` before deployment (also invoked automatically by deploy) and `sudo python3 scripts/operations.py report` for a read-only JSON report. It checks published ports, media filesystem free space, active indexers, download clients and the first 250 queue entries per Arr. Queue flags are indicators, not proof of a stuck torrent. It does not reveal titles, credentials or upstream response bodies. Use `sudo python3 scripts/check-health.py --diagnostics --notify` for combined state-change ntfy alerts, or `python3 scripts/schedule.py preview --diagnostics --notify` before installing the timer. Default storage warnings: less than 10 GiB free or at least 90% used. No media is deleted.
+
+For a **fresh** assistant deployment, set `SUGGESTARR_AUTO_CONFIGURE=true` and/or `MAINTAINERR_AUTO_CONFIGURE=true` along with the corresponding `*_ENABLED=true`. The installer generates dedicated Jellyfin API keys and uses the local Seerr key; Maintainerr tests Jellyfin/Radarr/Sonarr/Seerr connections and disables download-client data deletion. No rules are created. SuggestArr receives connection settings and optionally `SUGGESTARR_TMDB_API_KEY`, but the operator must create an account, select libraries and confirm setup. Existing assistant data is not taken over. If an interrupted setup leaves a private pending marker, resolve configuration conflicts before retrying; do not delete an existing database. Keys have upstream administrative privileges, so protect the private configuration and loopback interfaces.

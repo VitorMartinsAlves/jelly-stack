@@ -52,8 +52,8 @@ Completion means the agreed scope has passed its applicable tests, accepted feat
 ## 4 — Requested automation and resume checkpoint
 
 - [ ] Validate port preflight, queue/indexer/storage diagnostics and combined health alerts in the operations PR; test external port collision, running-stack redeploy, queue warnings and threshold boundaries. Implemented, awaiting CI.
-- [ ] SuggestArr: provision dedicated Jellyfin and Seerr connections on fresh opt-in setup; use only operator-provided TMDb key; preserve existing setup and require manual approval. Test actual authenticated integration and repeated setup.
-- [ ] Maintainerr: use supported settings endpoints, provision fresh Jellyfin/Arr/Seerr connections only on opt-in, no delete rules, no direct media mount, test persistence and API errors.
+- [ ] SuggestArr: fresh opt-in dedicated Jellyfin/Seerr connection provisioning and optional TMDb key implemented; validate real startup, approval defaults and repeated deployment. Operator account/library selection remains manual.
+- [ ] Maintainerr: fresh opt-in provisioning via supported settings endpoints, connection tests and download-client deletion disabled implemented; validate real connections, preservation and retries. No rules or media mount created.
 - [ ] Recyclarr: verify current upstream TRaSH IDs and scores, design separate managed PT-BR profiles, preview first, verify existing profiles remain untouched, test real sync for Radarr and Sonarr.
 - [ ] Indexer setup: guided authorized-source configuration and per-indexer test/status classification, never log keys or bundle tracker credentials.
 - [ ] Download diagnostics: add historical progress observations and client-specific failure reasons; distinguish queueing/pauses from stalls.
