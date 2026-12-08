@@ -24,7 +24,7 @@ def ptbr_formats(service):
         "trash_id": f"jelly-stack-{service}-{suffix}-v1",
         "name": name, "includeCustomFormatWhenRenaming": False,
         "specifications": [{"name": name, "implementation": "LanguageSpecification",
-                            "negate": False, "required": True, "fields": {"value": lang}}],
+                            "negate": False, "required": True, "fields": {"value": lang, "exceptLanguage": False}}],
     } for suffix, name, lang in (
         ("pt-br", "Jelly Stack Recyclarr - Brazilian Portuguese", BR_LANGUAGE[service]),
         ("pt", "Jelly Stack Recyclarr - Portuguese fallback", 18),

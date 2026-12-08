@@ -30,9 +30,15 @@ def api(url):
 def dedicated_key(jellyfin, headers, name):
     def existing():
         result = jellyfin.request("/Auth/Keys", headers=headers)
-        rows = result.get("Items", [])
+        rows = result.get("Items")
+        if not isinstance(rows, list):
+            raise ValueError("Invalid API key inventory")
+        # Jellyfin 12.4 projects API keys into AuthenticationInfo without
+        # populating IsActive (a bool that consequently defaults to false).
+        # API keys are removed on revocation; verify the token via an actual
+        # authenticated request instead of treating IsActive as authoritative.
         matches = [r["AccessToken"] for r in rows if r.get("AppName") == name
-                   and r.get("AccessToken") and r.get("IsActive", True)]
+                   and r.get("AccessToken") and not r.get("DateRevoked")]
         if len(matches) > 1:
             raise ValueError("Duplicate dedicated key")
         return matches[0] if matches else None

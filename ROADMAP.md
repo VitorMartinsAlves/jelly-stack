@@ -62,3 +62,8 @@ Completion means the agreed scope has passed its applicable tests, accepted feat
 - [ ] Public website: validate mobile/desktop, links, metadata and GitHub Pages publication. Redesign included in operations PR, awaiting validation.
 
 Resume at the first unverified item in this section. Update README's roadmap and this tracker with exact PR/CI evidence at every merge. Do not claim release readiness until external validation and the v1.0 gates pass.
+
+### PR #19 CI resume evidence
+
+- [x] Previous head passed core CI, ARM64, secret scan and image manifest checks.
+- [ ] [Add-on failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47960129285): Jellyfin 12.4 returns application keys with default `IsActive=false`; fixed discovery to verify the actual token, reject duplicates and ignore revoked keys. Added dedicated-key regression tests. Revalidate assistant provisioning, Recyclarr preview/sync and rollback on the new head before merging.

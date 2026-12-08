@@ -39,7 +39,7 @@ The [detailed roadmap](ROADMAP.md) is the source of truth. Resume from the first
 | 9 | Public website and admin UI | Public site redesigned; authenticated administrative actions and visual metrics remain pending |
 | 10 | Stable release | Audit security, CI, real GPU/VPN/remote backup validation and publish v1.0.0 |
 
-**Next resume point:** finish CI for stages 2–8 and site; verify external provider/TMDb/ntfy behavior and complete dashboard storage/queue monitoring. Keep API keys private, avoid automatic deletion, and never replace operator-managed profiles. Every PR must update the roadmap with its test links and remaining blockers.
+**Next resume point:** revalidate PR #19 after the Jellyfin API-key discovery fix (see [CI failure evidence](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47960129285)), finish CI for stages 2–8 and site; verify external provider/TMDb/ntfy behavior and complete dashboard storage/queue monitoring. Keep API keys private, avoid automatic deletion, and never replace operator-managed profiles. Every PR must update the roadmap with its test links and remaining blockers.
 
 ## Why Jelly Stack?
 
