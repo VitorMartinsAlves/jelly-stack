@@ -1,6 +1,7 @@
 """Fixed local protocol for explicitly authorized host operations."""
 import json
 import socket
+import re
 import time
 
 RESTART_SERVICES = {
@@ -9,7 +10,7 @@ RESTART_SERVICES = {
     "recyclarr": "Recyclarr", "suggestarr": "SuggestArr", "maintainerr": "Maintainerr",
 }
 RESULTS = frozenset(("ok", "disabled", "invalid", "denied", "limited", "busy",
-                     "unavailable", "failed", "unknown"))
+                     "unavailable", "failed", "unknown", "accepted"))
 MAX_MESSAGE = 2048
 
 
@@ -51,7 +52,7 @@ def valid_restart(value):
 
 
 def request_restart(path, value):
-    if not valid_restart(value):
+    if not (valid_restart(value) or valid_recovery(value)):
         return "invalid"
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         client.settimeout(3)
@@ -66,3 +67,11 @@ def request_restart(path, value):
             return result if isinstance(result, str) and result in RESULTS else "unknown"
         except (OSError, ValueError, TypeError):
             return "unknown"
+
+
+def valid_recovery(value):
+    return (isinstance(value, dict) and set(value) == {"action", "service", "password", "confirm"}
+            and isinstance(value["service"], str) and value["confirm"] is True
+            and isinstance(value["password"], str) and 12 <= len(value["password"]) <= 512
+            and ((value["action"] in ("backup", "update") and value["service"] == "")
+                 or (value["action"] == "restore" and re.fullmatch(r"snapshot-\d{8}T\d{6}Z-\d+", value["service"]) is not None)))

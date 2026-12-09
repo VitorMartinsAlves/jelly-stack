@@ -19,7 +19,8 @@ from dashboard_snapshot import directory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "dashboard"))
-from admin_protocol import encode, receive, valid_restart
+from admin_protocol import encode, receive, valid_restart, valid_recovery
+import admin_recovery
 from authentication import load_verifier
 
 PEER_UID = 65534
@@ -53,13 +54,13 @@ def exclusive(path):
         os.close(fd)
 
 
-def audit(path, service, result, operation):
+def audit(path, service, result, operation, action="restart")
     fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077 or info.st_size > 8 * 1024 * 1024:
             raise ValueError("Unsafe or full audit log")
-        data = encode({"time": int(time.time()), "operation": operation, "action": "restart",
+        data = encode({"time": int(time.time()), "operation": operation, "action": action,
                        "service": service, "result": result})
         if os.write(fd, data) != len(data):
             raise OSError("Audit write incomplete")
@@ -108,9 +109,10 @@ class Agent:
         self.clock = clock
         self.attempts = deque()
         self.last_restart = None
+        self.pending = None
 
     def handle(self, value):
-        if not valid_restart(value):
+        if not (valid_restart(value) or valid_recovery(value)):
             return "invalid"
         try:
             if not enabled(self.root):
@@ -129,6 +131,8 @@ class Agent:
             if self.last_restart is not None and now - self.last_restart < 30:
                 return "limited"
             service = value["service"]
+            if valid_recovery(value):
+                return self.queue_recovery(value)
             with exclusive(LOCK):
                 # Check opt-in again while holding the same lock as deploy/update/restore.
                 if not enabled(self.root):
@@ -154,6 +158,35 @@ class Agent:
             return "unavailable"
 
 
+    def queue_recovery(self, value):
+        # Release the shared lock before the child takes its own lock. A racing
+        # operation is rejected by the child, never bypassed.
+        with exclusive(LOCK):
+            if not enabled(self.root):
+                return "disabled"
+            admin_recovery.args_for(self.root, value["action"], value["service"])
+            operation = os.urandom(16).hex()
+            job = {"operation": operation, "action": value["action"], "target": value["service"],
+                   "result": "accepted", "started": int(time.time())}
+            audit(self.state / "admin-audit.jsonl", value["service"], "started", operation, value["action"])
+            admin_recovery.publish(self.root, job)
+            self.pending = job
+            self.last_restart = self.clock()
+        return "accepted"
+
+    def run_pending(self):
+        if self.pending is None:
+            return
+        job, self.pending = self.pending, None
+        if not enabled(self.root):
+            admin_recovery.publish(self.root, {**job, "result": "disabled"})
+            return
+        admin_recovery.publish(self.root, {**job, "result": "running"})
+        admin_recovery.execute(self.root, job, ENV,
+            lambda result: audit(self.state / "admin-audit.jsonl", job["target"], result,
+                                 job["operation"], job["action"]))
+
+
 def serve(root=ROOT):
     state = directory(root)
     if not enabled(root) or load_verifier(state / "auth-verifier.json") is None:
@@ -166,6 +199,7 @@ def serve(root=ROOT):
                 raise ValueError("Unsafe socket path")
             path.unlink()
         agent = Agent(root)
+        admin_recovery.recover_interrupted(root)
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
             listener.bind(str(path))
             try:
@@ -186,7 +220,8 @@ def serve(root=ROOT):
                             client.settimeout(3)
                             client.sendall(encode({"result": result}))
                         except (OSError, ValueError, TypeError):
-                            continue
+                            pass
+                    agent.run_pending()
             finally:
                 path.unlink(missing_ok=True)
 

@@ -16,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 import uvicorn
 import server as monitoring
 from authentication import COOKIE, SESSION_SECONDS, Sessions, load_verifier
-from admin_protocol import RESTART_SERVICES, request_restart, valid_restart
+from admin_protocol import RESTART_SERVICES, request_restart, valid_restart, valid_recovery
 
 AUTH_ENABLED = os.getenv("DASHBOARD_AUTH_ENABLED") == "true"
 AUTH_FILE = monitoring.STATE.parent / "auth-verifier.json"
@@ -47,7 +47,7 @@ async def boundary(request: Request, call_next):
         response = PlainTextResponse("Forbidden", status_code=403)
     elif request.method not in ("GET", "POST", "HEAD"):
         response = PlainTextResponse("Method not allowed", status_code=405)
-    elif request.method == "POST" and request.url.path in ("/api/auth/login", "/api/auth/logout", "/api/admin/restart") and origin != "http://" + (host or ""):
+    elif request.method == "POST" and request.url.path in ("/api/auth/login", "/api/auth/logout", "/api/admin/restart", "/api/admin/recovery") and origin != "http://" + (host or ""):
         response = PlainTextResponse("Forbidden", status_code=403)
     else:
         response = await call_next(request)
@@ -176,6 +176,7 @@ def logout(request: Request):
 
 
 @app.post("/api/admin/restart")
+@app.post("/api/admin/recovery")
 async def admin_restart(request: Request):
     if not AUTH_ENABLED or not ADMIN_ENABLED:
         return JSONResponse({"result": "disabled"}, status_code=404)
@@ -186,14 +187,38 @@ async def admin_restart(request: Request):
         return JSONResponse({"result": "denied"}, status_code=403)
     try:
         body = await bounded_json(request)
-        if not valid_restart(body) or RESTART_SERVICES[body["service"]] not in monitoring.SERVICES:
+        if request.url.path == "/api/admin/recovery":
+            valid = valid_recovery(body)
+        else:
+            valid = valid_restart(body) and RESTART_SERVICES[body["service"]] in monitoring.SERVICES
+        if not valid:
             raise ValueError("Invalid restart")
     except (ValueError, TypeError):
         return JSONResponse({"result": "invalid"}, status_code=400)
     result = await run_in_threadpool(request_restart, ADMIN_SOCKET, body)
-    statuses = {"ok": 200, "disabled": 404, "invalid": 400, "denied": 403,
+    statuses = {"ok": 200, "accepted": 202, "disabled": 404, "invalid": 400, "denied": 403,
                 "limited": 429, "busy": 409, "unavailable": 503, "failed": 502, "unknown": 504}
     return JSONResponse({"result": result}, status_code=statuses.get(result, 502))
+
+
+@app.get("/api/admin/recovery")
+def recovery_status(request: Request):
+    if not AUTH_ENABLED or not ADMIN_ENABLED:
+        return JSONResponse({"error": "disabled"}, status_code=404)
+    denied = authorize(request)
+    if denied is not None:
+        return denied
+    try:
+        path = monitoring.STATE.parent / "recovery.json"
+        if path.is_symlink():
+            raise ValueError("Unsafe state")
+        with path.open("rb") as stream:
+            data = stream.read(65537)
+        if len(data) > 65536:
+            raise ValueError("Invalid state")
+        return JSONResponse(json.loads(data))
+    except (OSError, ValueError):
+        return JSONResponse({"job": None, "snapshots": [], "settings": {}}, status_code=503)
 
 
 def main():
