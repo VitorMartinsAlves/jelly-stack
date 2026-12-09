@@ -86,7 +86,17 @@ Resume at the first unchecked control-center criterion. PR #19's four workflows 
 
 ## 7 — FastAPI backend and authentication
 
-- [ ] Validate FastAPI/Uvicorn migration, exact hash-locked wheels on the pinned Alpine image, HTTP contract, asset boundary, and read-only default. PR #22 implementation.
-- [ ] Validate optional single-operator password, PBKDF2 verifier permissions, login throttle, 30-minute sessions, rotation, CSRF and fail-closed behavior. [Initial HTTP tests passed](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48215038692); latest-head browser and real-container authentication checks pending.
+- [x] Validate FastAPI/Uvicorn migration, exact hash-locked wheels on the pinned Alpine image, HTTP contract, asset boundary, and read-only default. [PR #22](https://github.com/VitorMartinsAlves/jelly-stack/pull/22) merged after all five workflows passed.
+- [x] Validate optional single-operator password, PBKDF2 verifier permissions, login throttle, 30-minute sessions, rotation, CSRF and fail-closed behavior. [Initial HTTP tests passed](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48215038692); Final [frontend](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48215412238), [core](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48215412188), [ARM64](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48215412208), [secret scan](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48215412428) and [integration/rollback](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48215412535) passed.
 - [ ] Add separately authorized host agent with explicit service allowlist, confirmation, lock coordination and audit logging. No Docker socket in dashboard. Restart, backup, restore and updates remain pending.
 - [ ] Add download-client diagnosis, storage management and notification adapters. Validate external services and publish release only after all applicable gates pass.
+
+## 8 — Host restart agent (administration phase 1)
+
+- [ ] Validate opt-in host agent, separate password verification, exact container identity and restart allowlist, same deployment lock, root-only audit, bounded socket protocol, rate limit, and frontend confirmation/CSRF. Implementation and tests in restart-agent PR. Default remains read-only.
+- [ ] Verify real Radarr restart changes StartedAt while disallowed services, missing session/CSRF, wrong password and absent confirmation are rejected; check audit records and rollback in CI.
+- [ ] Add opt-in sanitized log viewing with bounded output and secret redaction; do not expose arbitrary shell or Docker socket.
+- [ ] Add backup list/create, then explicitly confirmed update/restore through separate audited host operations with rollback. No automatic destructive actions.
+- [ ] Add Deluge/qBittorrent-specific diagnosis, safe storage migration previews and notification adapters; assess Unpackerr/Jellystat, hardware/VPN/external validation and release gates.
+
+The agent currently runs manually in a trusted Linux rootful Docker checkout; persistent systemd service and remote administration are not implemented. Do not enable or publish it by default. Resume at the first unchecked criterion.
