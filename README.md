@@ -390,3 +390,6 @@ The default dashboard is read-only. To allow restarting selected existing runnin
 
 ### Administrative recovery (opt-in)
 The local agent supports configuration backup, update and restore of a selected verified snapshot. Operations can stop the dashboard itself; accepted does not mean completed. Reconnect and inspect recovery status before retrying. The existing scripts retain their own operation lock and rollback behavior. The panel lists snapshots and safe configuration flags (read-only); credentials and media are not exposed. Persistent agent installation: `sudo python3 scripts/install-dashboard-agent.py install` only from a root-owned trusted checkout; `preview` and `remove` are available. Stop the agent only when no recovery job is running. Full application configuration editing and raw logs remain intentionally unavailable.
+
+### Download client and log diagnostics
+Run the existing health monitor with `--diagnostics` to collect Deluge/qBittorrent state counts from local APIs and recent log severity summaries. Client credentials remain on the host and requests use the configured loopback binding only, including Gluetun topology. The panel displays counts, not raw log lines, torrent names or hashes. Log severity classification is heuristic. Real-client and VPN validation remain required; do not interpret a missing response as a confirmed stall.

@@ -141,6 +141,14 @@ def main():
                 services = operations.model()["services"]
                 report = operations.tracked_diagnostics(services)
                 current.update(report["issues"])
+                import client_diagnostics, log_summary
+                values = dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines()
+                              if "=" in line and not line.lstrip().startswith("#"))
+                report["clients"], client_issues = client_diagnostics.collect(services, values)
+                current.update(client_issues)
+                report["issues"].update(client_issues)
+                if "dashboard" in services:
+                    report["logs"] = log_summary.collect(services)
                 if "dashboard" in services:
                     import dashboard_snapshot
                     dashboard_snapshot.publish(report)

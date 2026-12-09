@@ -27,6 +27,8 @@ export interface Snapshot {
   storage: { filesystems: Filesystem[]; same_device_candidate: boolean; unavailable_mounts: number }
   applications: Partial<Record<'radarr' | 'sonarr' | 'prowlarr', { queue?: Queue; unavailable?: boolean }>>
   alerts: Partial<Record<Alert, number>>
+  clients?: Record<string, {total?: number|null; stalled?: number|null; errors?: number|null; paused?: number|null; unavailable?: boolean}>
+  logs?: Record<string, {sampled_lines?: number|null; errors?: number|null; warnings?: number|null; unavailable?: boolean}>
 }
 export interface Overview {
   available: boolean

@@ -105,3 +105,6 @@ The agent currently runs manually in a trusted Linux rootful Docker checkout; pe
 - [ ] Validate queued backup/update/restore, reconnect status and verified snapshot selection; service interruptions are explicit and scripts own their locks.
 - [ ] Validate systemd installation from trusted root-owned checkout, read-only safe settings and recovery audit.
 - [ ] Full settings editing and log diagnostics remain separate; never expose raw credentials or arbitrary shell.
+
+## 10 — Client diagnostics
+- [ ] Validate Deluge/qBittorrent local API queries, VPN topology, aggregate log summaries, privacy and dashboard rendering. Initial unit tests included. Raw log viewer, storage migration, notification adapters and end-to-end client tests remain pending.
