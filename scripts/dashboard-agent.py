@@ -54,7 +54,7 @@ def exclusive(path):
         os.close(fd)
 
 
-def audit(path, service, result, operation, action="restart")
+def audit(path, service, result, operation, action="restart"):
     fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
         info = os.fstat(fd)
