@@ -5,3 +5,5 @@
 .sidebar,main{min-width:0}.sidebar nav{max-width:100%}
 
 .auth-gate{min-height:100vh;display:grid;place-items:center;padding:24px}.auth-card{width:min(100%,440px);display:grid;gap:18px;padding:28px}.auth-card h1{font-size:28px}.auth-card form{display:grid;gap:12px}.auth-card input{background:#0c1220;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:12px;width:100%}.auth-card p{color:var(--muted);overflow-wrap:anywhere}
+
+.admin-card{display:grid;gap:14px;max-width:640px}.admin-card form{display:grid;gap:10px}.admin-card input[type=password]{background:#0c1220;color:var(--text);border:1px solid var(--line);padding:10px;border-radius:8px}.confirm-restart{display:flex;gap:10px;align-items:center}.confirm-restart input{appearance:auto;width:18px;height:18px}.admin-card p{color:var(--muted)}

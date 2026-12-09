@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-interface Access {enabled:boolean;configured:boolean;authenticated:boolean;csrf:string|null}
+interface Access {enabled:boolean;configured:boolean;authenticated:boolean;csrf:string|null;admin_enabled?:boolean;agent_available?:boolean;restart_services?:string[]}
 function parse(value:unknown):Access {
   if (!value || typeof value !== 'object') throw Error('Invalid session')
   const v=value as Record<string,unknown>
   if(typeof v.enabled!=='boolean'||typeof v.configured!=='boolean'||typeof v.authenticated!=='boolean'||!(v.csrf===null||typeof v.csrf==='string')) throw Error('Invalid session')
+  if (v.restart_services !== undefined && (!Array.isArray(v.restart_services) || !v.restart_services.every(s => typeof s === 'string'))) throw Error('Invalid service list')
   return v as unknown as Access
 }
 async function request(path:string,init:RequestInit={}) {
