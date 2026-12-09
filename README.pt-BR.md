@@ -68,3 +68,7 @@ Execute `sudo python3 scripts/indexer-wizard.py` para o assistente de indexadore
 ## Control Center (opcional)
 
 Ative `DASHBOARD_ENABLED=true` e execute `sudo bash deploy.sh`. Acesse `http://127.0.0.1:8780` localmente ou via túnel SSH. O painel bilíngue exibe serviços, CPU/RAM do host, capacidade por sistema de arquivos, filas agregadas e alertas. O snapshot inicial é criado na instalação; atualize com `sudo python3 scripts/check-health.py --diagnostics` ou instale o timer de saúde com `--diagnostics`. Dados acima de dez minutos são sinalizados como antigos. Não são expostos chaves, títulos, caminhos de mídia nem Docker socket. O painel é somente leitura e restrito a localhost; não o publique na internet. A indicação de mesmo dispositivo não garante hardlinks. Execute deploy antes de atualizar para esta topologia.
+
+### Frontend do Control Center
+
+Interface migrada para Vue 3, TypeScript, Vite, Pinia e Tailwind CSS em `dashboard/frontend/`. O deploy e o update compilam o painel em um container Node isolado, sem exigir Node no host. O primeiro build exige acesso ao registro npm e memória temporária; builds válidos são reaproveitados quando as entradas não mudam. Para desenvolvimento: `cd dashboard/frontend && npm ci && npm run dev`. O backend Python e as APIs somente leitura permanecem nesta etapa; autenticação e ações administrativas ainda são pendentes.

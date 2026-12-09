@@ -70,10 +70,16 @@ Resume at the first unverified item in this section. Update README's roadmap and
 
 ## 5 — Control Center phase 1
 
-- [ ] Validate the redesigned bilingual dashboard, loopback-only HTTP boundary, host CPU/RAM snapshot, capacity grouped by filesystem, aggregate queues and alerts. Implementation and tests included in the control center PR; no credentials or Docker socket in the container.
-- [ ] Validate snapshot collection on real host and stale/missing states; periodic updates require the existing health timer with --diagnostics.
+- [x] Validate the redesigned bilingual dashboard, loopback-only HTTP boundary, host CPU/RAM snapshot, capacity grouped by filesystem, aggregate queues and alerts. Implementation and tests included in the control center PR; no credentials or Docker socket in the container. [PR #20 integration CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48211093801); physical homelab validation remains separate.
+- [x] Validate snapshot collection on real host and stale/missing states; periodic updates require the existing health timer with --diagnostics. [PR #20 integration CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48211093801); physical homelab validation remains separate.
 - [ ] Add separately authenticated, narrowly allowlisted administrative actions with CSRF protection, explicit confirmation, audit logging and least privilege. Do not expose shell commands or unrestricted Docker access.
 - [ ] Add client-specific Deluge/qBittorrent diagnosis, safe storage migration UI and notification adapters with mocked delivery tests.
 - [ ] Assess Unpackerr/Jellystat and release gates after the preceding work.
 
 Resume at the first unchecked control-center criterion. PR #19's four workflows passed on b3a1b6f; [CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087281), [ARM64](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087475), [secret scan](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087356), [integration](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087478). Post-merge Pages publication and external provider tests remain unverified.
+
+## 6 — Control Center frontend migration
+
+- [x] PR #20 merged; [CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48211093742), [ARM64](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48211093774), [secret scan](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48211093685) and [integration](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48211093801) passed.
+- [ ] Validate Vue 3, TypeScript, Vite, Pinia and Tailwind migration with committed npm lockfile, isolated Docker build, type check, real browser tests (desktop/mobile, locales, missing/stale snapshots) and full add-on integration. Initial [frontend CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/48213169148) passed compile/type check but Playwright lacked Ubuntu 26.04 support; runner switched to Ubuntu 24.04. Verify immutable builder digest and exact latest head.
+- [ ] Continue backend architecture and authenticated administrative actions as a separate security-reviewed phase; keep Docker socket outside the dashboard.

@@ -13,6 +13,10 @@ flock -n 9 || fail "Another operation is running."
 docker info >/dev/null 2>&1 || fail "Docker unavailable."
 bash scripts/validate-env.sh .env >/dev/null
 bash scripts/compose.sh config -q
+# Compile the optional dashboard before interrupting running services.
+if grep -qx 'DASHBOARD_ENABLED=true' .env; then
+  python3 scripts/build-dashboard.py
+fi
 
 python3 scripts/snapshot_guard.py prepare
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)-$$"

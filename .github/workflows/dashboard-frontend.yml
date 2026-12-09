@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
@@ -25,11 +25,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.1'
-      - name: Resolve initial dependency lock
-        if: ${{ hashFiles('dashboard/frontend/package-lock.json') == '' }}
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          node -e 'const s=require("fs").readFileSync("package-lock.json","utf8"); for(let i=0;i<s.length;i+=2000) console.log("JELLY-LOCK "+JSON.stringify(s.slice(i,i+2000)))'
+      - name: Resolve container builder digest
+        working-directory: .
+        run: docker buildx imagetools inspect node:24.22.1-bookworm-slim
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build and type check
@@ -38,6 +36,3 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser integration tests
         run: npm test
-      - name: Resolve container builder digest
-        working-directory: .
-        run: docker buildx imagetools inspect node:24.22.1-bookworm-slim
