@@ -64,6 +64,33 @@ class RecyclarrTests(unittest.TestCase):
         self.assertFalse(self.configure())
         self.assertFalse((self.directory / "recyclarr.yml").exists())
 
+    def test_ptbr_upgrade_and_safe_defaults(self):
+        self.prepare()
+        self.configure()
+        called = []
+        self.assertTrue(init.configure(self.root, self.uid, self.gid, True, lambda: called.append(True)))
+        config = json.loads((self.directory / "recyclarr.yml").read_text())
+        settings = json.loads((self.directory / "settings.yml").read_text())
+        self.assertFalse(settings["server"]["schedule"]["enabled"])
+        for service in ("radarr", "sonarr"):
+            instance = config[service]["jelly-stack-" + service]
+            self.assertEqual([p["name"] for p in instance["quality_profiles"]], list(init.PROFILES))
+            self.assertEqual([c["score"] for c in instance["custom_formats"]], [10000, 2000, 5, -1000])
+            self.assertFalse(instance["delete_old_custom_formats"])
+            self.assertEqual(instance["quality_profiles"][0]["min_format_score"], 1000)
+            self.assertEqual(len(list((self.directory / "jelly-stack-formats" / service).glob("*.json"))), 2)
+        self.assertFalse(init.configure(self.root, self.uid, self.gid, True, lambda: called.append(True)))
+        self.assertEqual(called, [True])
+
+    def test_ptbr_refuses_user_settings(self):
+        self.prepare()
+        self.configure()
+        path = self.directory / "settings.yml"
+        path.write_text("operator settings")
+        with self.assertRaises(ValueError):
+            init.configure(self.root, self.uid, self.gid, True, lambda: None)
+        self.assertEqual(path.read_text(), "operator settings")
+
     def test_symlink_is_rejected(self):
         self.directory.symlink_to(self.root, target_is_directory=True)
         with self.assertRaises(ValueError):

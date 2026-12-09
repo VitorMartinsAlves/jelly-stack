@@ -77,6 +77,7 @@ fi
 
 # Faça a validação do Compose antes de criar diretórios ou alterar permissões.
 bash "$ROOT/scripts/compose.sh" config -q >/dev/null
+python3 scripts/operations.py ports >&2 || fail "Port preflight failed; resolve conflicts before deploying."
 
 # Refuse unsafe or public backup directories before touching application data.
 python3 scripts/snapshot_guard.py prepare
@@ -129,6 +130,20 @@ if [[ "$(read_env SUGGESTARR_ENABLED)" == true || "$(read_env MAINTAINERR_ENABLE
   python3 scripts/init-media-assistants.py
 fi
 
+assistant_pending="$(python3 scripts/init-media-assistants.py pending)"
+read -r -a pending_assistants <<< "$assistant_pending"
+start_services=()
+if [[ " $assistant_pending " == *' suggestarr '* ]]; then
+  # Keep fresh SuggestArr offline until its generated settings are complete.
+  configured_services="$(bash "$ROOT/scripts/compose.sh" config --services)"
+  while IFS= read -r service; do
+    [[ "$service" == suggestarr || "$service" == bootstrap || -z "$service" ]] || start_services+=("$service")
+  done <<< "$configured_services"
+  if [[ "$(docker inspect -f '{{.State.Running}}' jelly-suggestarr 2>/dev/null || true)" == true ]]; then
+    fail "Fresh SuggestArr setup is pending but its container is already running; stop it before redeploying."
+  fi
+fi
+
 # Generate the private Recyclarr server key before starting the container.
 if [[ "$(read_env RECYCLARR_ENABLED)" == true ]]; then
   python3 scripts/init-recyclarr.py prepare
@@ -155,8 +170,10 @@ compose_stderr="$(mktemp)"
 bootstrap_stdout="$(mktemp)"
 bootstrap_stderr="$(mktemp)"
 credentials_output="$(mktemp)"
+assistant_output="$(mktemp -d)"
 cleanup() {
   rm -f "$compose_stderr" "$bootstrap_stdout" "$bootstrap_stderr" "$credentials_output"
+  rm -rf -- "$assistant_output"
 }
 trap cleanup EXIT
 
@@ -166,7 +183,7 @@ if ! python3 "$ROOT/scripts/pull-images.py" >/dev/null 2>"$compose_stderr"; then
 fi
 
 : >"$compose_stderr"
-if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans --pull never >/dev/null 2>"$compose_stderr"; then
+if ! bash "$ROOT/scripts/compose.sh" up -d --remove-orphans --pull never "${start_services[@]}" >/dev/null 2>"$compose_stderr"; then
   cat "$compose_stderr" >&2
   printf '\n=== Deluge initializer diagnostics ===\n' >&2
   bash "$ROOT/scripts/compose.sh" ps --all >&2 || true
@@ -189,10 +206,28 @@ if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps --pu
   fail "Automatic configuration failed. See errors above."
 fi
 
+# Fresh assistant connections are configured only after the core bootstrap.
+if (( ${#pending_assistants[@]} )); then
+  if ! bash "$ROOT/scripts/compose.sh" --profile bootstrap run --rm --no-deps --pull never \
+      --volume "$assistant_output:/assistant-output" --entrypoint python3 bootstrap \
+      /bootstrap/assistant_setup.py "${pending_assistants[@]}" >/dev/null 2>"$compose_stderr"; then
+    cat "$compose_stderr" >&2
+    fail "Automatic assistant setup failed; existing settings are preserved. Check the stage above."
+  fi
+  python3 scripts/init-media-assistants.py finish "$assistant_output"
+  if [[ " $assistant_pending " == *' suggestarr '* ]]; then
+    bash "$ROOT/scripts/compose.sh" up -d --no-deps --pull never --wait --wait-timeout 180 suggestarr >/dev/null 2>"$compose_stderr" || fail "SuggestArr startup failed."
+  fi
+fi
+
 # Arr API keys are available only after the core services have started.
 # Recyclarr v9 reloads YAML only on its periodic guide check. Restart after
 # provisioning so the persistent server loads the configuration immediately.
 if [[ "$(read_env RECYCLARR_ENABLED)" == true ]]; then
+  if [[ "$(read_env RECYCLARR_PTBR_ENABLED)" == true ]]; then
+    # Prevent a scheduled sync while the config/provider files are changed.
+    bash "$ROOT/scripts/compose.sh" stop recyclarr >/dev/null 2>"$compose_stderr" || fail "Could not stop Recyclarr safely."
+  fi
   python3 scripts/init-recyclarr.py configure
   if ! bash "$ROOT/scripts/compose.sh" restart recyclarr >/dev/null 2>"$compose_stderr" ||
      ! bash "$ROOT/scripts/compose.sh" up -d --no-deps --no-recreate --pull never --wait --wait-timeout 180 recyclarr >/dev/null 2>>"$compose_stderr"; then

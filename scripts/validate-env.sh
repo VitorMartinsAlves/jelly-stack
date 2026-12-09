@@ -100,13 +100,17 @@ case "$vpn_enabled" in
     ;;
 esac
 
-for key in BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED RECYCLARR_ENABLED SUGGESTARR_ENABLED MAINTAINERR_ENABLED DELUGE_AUTO_CONFIGURE QBITTORRENT_AUTO_CONFIGURE BAZARR_AUTO_CONFIGURE; do
+for key in BAZARR_ENABLED QBITTORRENT_ENABLED DASHBOARD_ENABLED RECYCLARR_ENABLED RECYCLARR_PTBR_ENABLED SUGGESTARR_ENABLED MAINTAINERR_ENABLED SUGGESTARR_AUTO_CONFIGURE MAINTAINERR_AUTO_CONFIGURE DELUGE_AUTO_CONFIGURE QBITTORRENT_AUTO_CONFIGURE BAZARR_AUTO_CONFIGURE; do
   value="$(read_env "$key")"
   case "${value:-false}" in
     true|false) ;;
     *) fail "$key must be true or false." ;;
   esac
 done
+
+if [[ "$(read_env RECYCLARR_PTBR_ENABLED)" == true && "$(read_env RECYCLARR_ENABLED)" != true ]]; then
+  fail "RECYCLARR_PTBR_ENABLED requires RECYCLARR_ENABLED=true."
+fi
 
 client="$(read_env DOWNLOAD_CLIENT)"
 case "${client:-deluge}" in
@@ -117,7 +121,7 @@ case "${client:-deluge}" in
     ;;
   *) fail "DOWNLOAD_CLIENT must be deluge, qbittorrent or manual." ;;
 esac
-for pair in BAZARR QBITTORRENT; do
+for pair in BAZARR QBITTORRENT SUGGESTARR MAINTAINERR; do
   if [[ "$(read_env "${pair}_AUTO_CONFIGURE")" == true ]]; then
     [[ "$(read_env "${pair}_ENABLED")" == true ]] ||
       fail "$pair automatic configuration requires the add-on to be enabled."

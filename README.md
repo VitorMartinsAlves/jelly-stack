@@ -15,11 +15,31 @@ An automated Docker Compose media stack for Jellyfin, Seerr, Radarr, Sonarr, Pro
 [![VPN](https://img.shields.io/badge/VPN-Optional-0891B2)](#optional-vpn)
 [![Storage](https://img.shields.io/badge/Storage-Hardlink_ready-7C3AED)](#storage-and-hardlinks)
 
-[Quick start](#quick-start) · [What's included](#whats-included) · [Storage](#storage-and-hardlinks) · [VPN](#optional-vpn) · [FAQ](#faq) · [Português (Brasil)](README.pt-BR.md)
+[Project website](https://vitormartinsalves.github.io/jelly-stack/) · [Roadmap](#roadmap-and-resume-point) · [Quick start](#quick-start) · [What's included](#whats-included) · [Storage](#storage-and-hardlinks) · [VPN](#optional-vpn) · [FAQ](#faq) · [Português (Brasil)](README.pt-BR.md)
 
 </div>
 
 ---
+
+## Roadmap and resume point
+
+The [detailed roadmap](ROADMAP.md) is the source of truth. Resume from the first unchecked acceptance criterion; do not mark a task complete before the exact PR commit passes its tests.
+
+| Stage | Work | Status / acceptance criteria |
+| --- | --- | --- |
+| 0 | Core stack, backups, Recyclarr | Merged; [Recyclarr sync and rollback evidence](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47947771697) |
+| 1 | SuggestArr and Maintainerr | [PR #18](https://github.com/VitorMartinsAlves/jelly-stack/pull/18) merged; [startup and rollback CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47955151079); immutable pins now added, pending revalidation |
+| 2 | Operational diagnostics | Port preflight, indexer/client/queue checks, storage report, optional ntfy alerts implemented; pending CI and live validation |
+| 3 | Automatic SuggestArr setup | Opt-in fresh connection provisioning implemented; pending real integration CI; operator still completes setup and provides TMDb key |
+| 4 | Automatic Maintainerr setup | Opt-in fresh Jellyfin/Arr/Seerr connection provisioning implemented; no deletion rules; pending real integration CI |
+| 5 | Recyclarr PT-BR formats | Opt-in separate 1080p/2160p profiles, local language formats and TRaSH scores implemented; pending real preview/sync and preservation CI |
+| 6 | Indexer wizard and diagnostics | Guided authorized source setup, explicit per-indexer test and sanitized error classification implemented; pending CI and real provider validation |
+| 7 | Download/storage monitoring | Queue and disk snapshots plus 30-minute progress tracking implemented; client-specific diagnosis, safe migration and dashboard integration pending |
+| 8 | Centralized notifications | Optional combined ntfy warnings implemented; event routing, delivery tests and provider adapters pending |
+| 9 | Public website and admin UI | Public site redesigned; authenticated administrative actions and visual metrics remain pending |
+| 10 | Stable release | Audit security, CI, real GPU/VPN/remote backup validation and publish v1.0.0 |
+
+**Next resume point:** revalidate PR #19 after the Jellyfin API-key discovery fix (see [CI failure evidence](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47960129285)), finish CI for stages 2–8 and site; verify external provider/TMDb/ntfy behavior and complete dashboard storage/queue monitoring. Keep API keys private, avoid automatic deletion, and never replace operator-managed profiles. Every PR must update the roadmap with its test links and remaining blockers.
 
 ## Why Jelly Stack?
 
@@ -45,7 +65,13 @@ Designed for Linux homelabs, home media servers and VPS deployments. The project
 | [Sonarr](https://sonarr.tv/) | Organize and manage TV series | 8989 |
 | [Prowlarr](https://prowlarr.com/) | Manage and synchronize indexers | 9696 |
 | [Deluge](https://deluge-torrent.org/) | BitTorrent download client | 8112 |
-| [Gluetun](https://github.com/qdm12/gluetun) | Optional VPN gateway for Deluge | — |
+| [Gluetun](https://github.com/qdm12/gluetun) | Optional VPN gateway for download clients | — |
+| qBittorrent | Optional download client | 8080 |
+| Bazarr | Optional subtitle automation | 6767 |
+| Recyclarr | Optional quality-size synchronization | — |
+| SuggestArr | Optional recommendations | 5000 |
+| Maintainerr | Optional library maintenance | 6246 |
+| Dashboard | Optional local service launcher | 8780 |
 
 ### How the services work together
 
@@ -78,7 +104,7 @@ For guided first-install configuration on a Linux terminal, run `python3 scripts
 - Linux host with Docker Engine and Docker Compose **2.24.4+** recommended (required for shared storage or VPN mode).
 - Git, Bash, Python 3 (for update/restore operations), GNU coreutils, tar, and util-linux (`flock`).
 - Administrative access via `sudo` and sufficient storage for media, containers and backups.
-- x86-64 is exercised by the GitHub-hosted integration tests. Other architectures, including ARM64, depend on upstream image support and have not been verified by this CI.
+- x86-64 and ARM64 are exercised by CI; the full optional add-on smoke test runs on x86-64. Upstream image support and hardware capabilities still apply.
 
 See [Docker's installation documentation](https://docs.docker.com/engine/install/) if Docker is not installed.
 
@@ -333,3 +359,15 @@ If Jelly Stack helps your homelab, consider starring the repository and sharing 
 [Back to top](#jelly-stack--self-hosted-jellyfin-media-server-with-docker-compose)
 
 </div>
+
+### Operational diagnostics
+
+Run `sudo python3 scripts/operations.py ports` before deployment (also invoked automatically by deploy) and `sudo python3 scripts/operations.py report` for a read-only JSON report. It checks published ports, media filesystem free space, active indexers, download clients and the first 250 queue entries per Arr. Queue flags are indicators, not proof of a stuck torrent. It does not reveal titles, credentials or upstream response bodies. Use `sudo python3 scripts/check-health.py --diagnostics --notify` for combined state-change ntfy alerts, or `python3 scripts/schedule.py preview --diagnostics --notify` before installing the timer. Default storage warnings: less than 10 GiB free or at least 90% used. No media is deleted.
+
+For a **fresh** assistant deployment, set `SUGGESTARR_AUTO_CONFIGURE=true` and/or `MAINTAINERR_AUTO_CONFIGURE=true` along with the corresponding `*_ENABLED=true`. The installer generates dedicated Jellyfin API keys and uses the local Seerr key; Maintainerr tests Jellyfin/Radarr/Sonarr/Seerr connections and disables download-client data deletion. No rules are created. SuggestArr receives connection settings and optionally `SUGGESTARR_TMDB_API_KEY`, but the operator must create an account, select libraries and confirm setup. Existing assistant data is not taken over. If an interrupted setup leaves a private pending marker, resolve configuration conflicts before retrying; do not delete an existing database. Keys have upstream administrative privileges, so protect the private configuration and loopback interfaces.
+
+### Optional Recyclarr PT-BR profiles
+
+Set `RECYCLARR_ENABLED=true` and `RECYCLARR_PTBR_ENABLED=true`, then redeploy. This creates two separate managed profiles per Arr, only from a fresh or unchanged stack-generated Recyclarr configuration. It refuses conflicting existing profile/format names rather than adopting them. Local language formats score Brazilian Portuguese +10000 and generic Portuguese +2000 (the latter may include PT-PT), with TRaSH Repack/Proper +5 and LQ -1000; minimum 1000. These are project-selected scores, not an official TRaSH PT-BR profile. Release language detection depends on metadata, not audio verification. No existing media or Seerr profile is reassigned. The schedule is paused for first review: run `sudo bash scripts/compose.sh exec -T recyclarr recyclarr sync --preview`, then `sudo bash scripts/compose.sh exec -T recyclarr recyclarr sync` only after reviewing the preview. Select the new profiles manually in the applications and enable the schedule in `config/recyclarr/settings.yml` when satisfied. Turning the flag off does not undo managed config or delete profiles.
+
+Run `sudo python3 scripts/indexer-wizard.py` for setup guidance and sanitized inventory. Add only authorized sources in the Prowlarr UI, then run `sudo python3 scripts/indexer-wizard.py --test` for explicit upstream connection tests and classified errors (DNS, authentication, rate limit, TLS/network or challenge). `--json` returns machine-readable inventory. The scheduled health monitor with `--diagnostics` samples progress every five minutes and flags downloads that have not reduced their remaining bytes for 30 minutes; paused/queued items are tracked separately and long monitoring gaps reset the timer. It stores hashed identifiers and byte counts privately, not titles or URLs. It never restarts or deletes downloads automatically.

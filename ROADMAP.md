@@ -28,7 +28,8 @@ Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [r
 ## 2 — Optional services
 
 - [x] Recyclarr optional integration merged in [PR #17](https://github.com/VitorMartinsAlves/jelly-stack/pull/17); [real preview, sync, profile preservation and rollback passed](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47947771697).
-- [ ] Validate SuggestArr and Maintainerr optional deployment, safe first-install configuration, persistent storage, backups and rollback; pin registry digests after verification. User-supplied integrations remain manual.
+- [x] SuggestArr/Maintainerr deployed and tested in [PR #18](https://github.com/VitorMartinsAlves/jelly-stack/pull/18); [full smoke run](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47955151079).
+- [ ] Revalidate immutable image pins obtained from the passing registry job (SuggestArr v3.6.0 and Maintainerr 3.33.0).
 - [ ] Assess Jellystat next, then Autobrr and Tdarr; include only compatible, maintainable, useful components.
 - [ ] Evaluate Jellyfin Vue and Kometa compatibility; document rationale if omitted.
 - [ ] For accepted services, add pinned images, loopback defaults, minimal privileges, healthchecks, persistence, installer options, update/rollback tests and documentation.
@@ -47,3 +48,22 @@ Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [r
 Physical GPU transcoding, real VPN credentials, actual external ntfy delivery, remote Restic storage and third-party database/torrent migration require infrastructure or explicit operator input. Record exact blockers and do not fabricate evidence or alter a user's live homelab. Continue independent tasks while blocked.
 
 Completion means the agreed scope has passed its applicable tests, accepted features are delivered (or omissions justified), no known blocking defects remain, and a release is published. Absolute absence of bugs is not a verifiable guarantee. Update this tracker with PR/run links as work progresses. Pause automated maintenance when these criteria are reached, or when the owner explicitly requests a pause.
+
+## 4 — Requested automation and resume checkpoint
+
+- [ ] Validate port preflight, queue/indexer/storage diagnostics and combined health alerts in the operations PR; test external port collision, running-stack redeploy, queue warnings and threshold boundaries. Implemented, awaiting CI.
+- [ ] SuggestArr: fresh opt-in dedicated Jellyfin/Seerr connection provisioning and optional TMDb key implemented; validate real startup, approval defaults and repeated deployment. Operator account/library selection remains manual.
+- [ ] Maintainerr: fresh opt-in provisioning via supported settings endpoints, connection tests and download-client deletion disabled implemented; validate real connections, preservation and retries. No rules or media mount created.
+- [ ] Recyclarr: verified TRaSH IDs and language IDs; separate opt-in 1080p/2160p profiles, conservative scores and preview-first schedule implemented. Validate real sync, idempotence and existing profile preservation in CI.
+- [ ] Indexer setup: guided authorized-source configuration, explicit per-indexer test/status classification and redacted inventory implemented; validate external authorized providers and error handling.
+- [ ] Download diagnostics: private 30-minute no-progress tracking, distinguish queueing/pauses and missing ETA from stalls implemented; validate real queue behavior and add client-specific diagnostics.
+- [ ] Storage management: dashboard capacity by filesystem, hardlink feasibility, safe migration preview and explicit apply only.
+- [ ] Centralized notifications: verify real delivery using operator-provided HTTPS topic, add event routing and deduplication tests; no credentials in messages.
+- [ ] Public website: validate mobile/desktop, links, metadata and GitHub Pages publication. Redesign included in operations PR, awaiting validation.
+
+Resume at the first unverified item in this section. Update README's roadmap and this tracker with exact PR/CI evidence at every merge. Do not claim release readiness until external validation and the v1.0 gates pass.
+
+### PR #19 CI resume evidence
+
+- [x] Previous head passed core CI, ARM64, secret scan and image manifest checks.
+- [ ] [Add-on failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47960129285): Jellyfin 12.4 returns application keys with default `IsActive=false`; fixed discovery to verify the actual token, reject duplicates and ignore revoked keys. Added dedicated-key regression tests. Revalidate assistant provisioning, Recyclarr preview/sync and rollback on the new head before merging.

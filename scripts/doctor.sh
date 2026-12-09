@@ -13,4 +13,6 @@ if [[ -n "$containers" ]]; then
 fi
 printf '\n=== Docker storage ===\n'
 docker system df
+printf '\n=== Indexers, download queue and storage ===\n'
+python3 scripts/operations.py report || true
 printf '\nLogs: sudo bash scripts/compose.sh logs --tail=100 SERVICE (may contain sensitive data).\n'

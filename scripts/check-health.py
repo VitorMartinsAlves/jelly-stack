@@ -123,6 +123,7 @@ def previous_state(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--notify", action="store_true", help="Publish state changes to the configured ntfy topic")
+    parser.add_argument("--diagnostics", action="store_true", help="Include storage, indexer and download queue warnings")
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise SystemExit("Run with sudo.")
@@ -134,6 +135,12 @@ def main():
             print("Skipping health check: another Jelly Stack operation is running.")
             return 0
         current = failures()
+        if args.diagnostics:
+            try:
+                import operations
+                current.update(operations.tracked_diagnostics(operations.model()["services"])["issues"])
+            except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+                current["diagnostics"] = "operational report unavailable"
         if current:
             for name, status in sorted(current.items()):
                 print(f"{name}: {status}")

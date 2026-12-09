@@ -14,6 +14,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("action", choices=("preview", "install", "remove"))
     p.add_argument("--notify", action="store_true")
+    p.add_argument("--diagnostics", action="store_true", help="Include indexer, queue and disk warnings in the health timer")
     p.add_argument("--remote", action="store_true", help="Use root-only /etc/jelly-stack/restic.env")
     p.add_argument("--retention", action="store_true", help="Apply default 3 snapshot/21 day policy")
     args = p.parse_args()
@@ -28,7 +29,7 @@ def main():
     units = {
         "jelly-stack-backup.service": "[Unit]\nDescription=Jelly Stack configuration backup\n[Service]\nType=oneshot\nUMask=0077\n" + ("EnvironmentFile=/etc/jelly-stack/restic.env\n" if args.remote else "") + "\n".join(commands) + "\n",
         "jelly-stack-backup.timer": "[Unit]\nDescription=Daily Jelly Stack configuration backup\n[Timer]\nOnCalendar=daily\nPersistent=true\n[Install]\nWantedBy=timers.target\n",
-        "jelly-stack-health.service": f"[Unit]\nDescription=Jelly Stack health check\n[Service]\nType=oneshot\nUMask=0077\nExecStart=/usr/bin/python3 {ROOT}/scripts/check-health.py" + (" --notify" if args.notify else "") + "\n",
+        "jelly-stack-health.service": f"[Unit]\nDescription=Jelly Stack health check\n[Service]\nType=oneshot\nUMask=0077\nExecStart=/usr/bin/python3 {ROOT}/scripts/check-health.py" + (" --notify" if args.notify else "") + (" --diagnostics" if args.diagnostics else "") + "\n",
         "jelly-stack-health.timer": "[Unit]\nDescription=Jelly Stack health check every five minutes\n[Timer]\nOnBootSec=5min\nOnUnitActiveSec=5min\n[Install]\nWantedBy=timers.target\n",
     }
     units = {name: "# Managed by Jelly Stack schedule.py\n" + data for name, data in units.items()}
