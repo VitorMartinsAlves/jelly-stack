@@ -11,7 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "dashboard/frontend"
-NODE_IMAGE = "node:24.22.1-bookworm-slim"
+NODE_IMAGE = "node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c"
 ASSET = re.compile(r"[A-Za-z0-9_-]+\.(?:js|css)")
 INPUTS = ("package.json", "package-lock.json", "index.html", "tsconfig.json", "vite.config.ts")
 

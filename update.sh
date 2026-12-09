@@ -14,7 +14,7 @@ docker info >/dev/null 2>&1 || fail "Docker unavailable."
 bash scripts/validate-env.sh .env >/dev/null
 bash scripts/compose.sh config -q
 # Compile the optional dashboard before interrupting running services.
-if grep -qx 'DASHBOARD_ENABLED=true' .env; then
+if awk '{sub(/\r$/, "")} $0 == "DASHBOARD_ENABLED=true" {found=1} END {exit !found}' .env; then
   python3 scripts/build-dashboard.py
 fi
 
