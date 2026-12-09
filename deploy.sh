@@ -129,6 +129,7 @@ done
 if [[ "$(read_env DASHBOARD_ENABLED)" == true ]]; then
   python3 scripts/dashboard_snapshot.py prepare
   python3 scripts/build-dashboard.py >&2
+  python3 scripts/build-dashboard-backend.py >&2
 fi
 
 # Seed optional media assistants before starting containers; never replace user settings.

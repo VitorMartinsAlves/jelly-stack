@@ -85,6 +85,49 @@ jobs:
                   assert response.status==200 and response.read(1)
           PY
           sudo python3 scripts/build-dashboard.py | grep -q 'already current'
+          sudo python3 scripts/build-dashboard-backend.py | grep -q 'already current'
+          curl -fsS http://127.0.0.1:8780/api/auth/session | python3 -c 'import sys,json; assert json.load(sys.stdin)["enabled"] is False'
+      - name: Verify real container password gate and CSRF
+        run: |
+          sudo python3 - <<'PY'
+          import importlib.util, sys
+          from pathlib import Path
+          sys.path.insert(0,str(Path.cwd()/"scripts"))
+          spec=importlib.util.spec_from_file_location("auth_setup","scripts/dashboard-auth.py")
+          module=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          module.set_password("ci-dashboard-test-password-123")
+          p=Path("dashboard-state/auth-verifier.json")
+          assert p.stat().st_mode & 0o777 == 0o640 and p.stat().st_uid==0 and p.stat().st_gid==65534
+          assert "ci-dashboard-test-password" not in p.read_text()
+          PY
+          sudo sed -i 's/^DASHBOARD_AUTH_ENABLED=.*/DASHBOARD_AUTH_ENABLED=true/' .env
+          sudo bash scripts/compose.sh up -d --no-deps --force-recreate --wait --wait-timeout 120 dashboard
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error
+          base="http://127.0.0.1:8780"
+          def req(path, method="GET", body=None, headers=None):
+              h=dict(headers or {})
+              if body is not None: h["Content-Type"]="application/json"
+              r=urllib.request.Request(base+path, data=None if body is None else json.dumps(body).encode(), headers=h, method=method)
+              try: response=urllib.request.urlopen(r,timeout=15)
+              except urllib.error.HTTPError as error: response=error
+              with response: return response.status,response.read(),response.headers
+          assert req("/api/overview")[0]==401
+          assert req("/api/status")[0]==401
+          assert req("/api/auth/login","POST",{"password":"ci-dashboard-test-password-123"})[0]==403
+          origin={"Origin":base}
+          status,body,headers=req("/api/auth/login","POST",{"password":"ci-dashboard-test-password-123"},origin)
+          assert status==200
+          cookie={"Cookie":headers["Set-Cookie"].split(";",1)[0]}
+          assert req("/api/overview",headers=cookie)[0]==200
+          assert req("/api/auth/logout","POST",headers={**origin,**cookie})[0]==403
+          assert req("/api/auth/logout","POST",headers={**origin,**cookie,"X-CSRF-Token":json.loads(body)["csrf"]})[0]==200
+          assert req("/api/status",headers=cookie)[0]==401
+          PY
+          sudo sed -i 's/^DASHBOARD_AUTH_ENABLED=.*/DASHBOARD_AUTH_ENABLED=false/' .env
+          sudo bash scripts/compose.sh up -d --no-deps --force-recreate --wait --wait-timeout 120 dashboard
+          curl -fsS http://127.0.0.1:8780/api/status >/dev/null
       - name: Verify assistant startup, persistence and safe setup
         run: |
           curl -fsS http://127.0.0.1:5000/api/health/live

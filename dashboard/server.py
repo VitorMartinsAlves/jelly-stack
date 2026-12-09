@@ -142,4 +142,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0", 8780), Handler).serve_forever()
+    # Older snapshot Compose files may still use this entry point. Never
+    # fall back to unauthenticated legacy HTTP serving on a migrated host.
+    from fastapi_server import main
+    main()

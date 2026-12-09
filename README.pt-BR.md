@@ -72,3 +72,7 @@ Ative `DASHBOARD_ENABLED=true` e execute `sudo bash deploy.sh`. Acesse `http://1
 ### Frontend do Control Center
 
 Interface migrada para Vue 3, TypeScript, Vite, Pinia e Tailwind CSS em `dashboard/frontend/`. O deploy e o update compilam o painel em um container Node isolado, sem exigir Node no host. O primeiro build exige acesso ao registro npm e memória temporária; builds válidos são reaproveitados quando as entradas não mudam. Para desenvolvimento: `cd dashboard/frontend && npm ci && npm run dev`. O backend Python e as APIs somente leitura permanecem nesta etapa; autenticação e ações administrativas ainda são pendentes.
+
+### Backend e autenticação opcional
+
+FastAPI/Uvicorn com dependências travadas por hash, instaladas em container Python. Para exigir senha no painel local, execute `sudo python3 scripts/dashboard-auth.py set-password`, habilite `DASHBOARD_AUTH_ENABLED=true` junto de `DASHBOARD_ENABLED=true` e rode o deploy. A senha não é gravada em texto puro; a sessão expira em 30 minutos e é invalidada na troca de senha ou reinicialização. Login tem limite de tentativas e logout exige CSRF. O verificador fica em `dashboard-state/`, fora dos backups de configuração; defina nova senha após migrar de host. Acesso somente localhost ou túnel SSH, sem exposição pública. Ações administrativas continuam pendentes.

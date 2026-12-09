@@ -3,8 +3,9 @@ services:
     image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
     container_name: jelly-dashboard
     user: "65534:65534"
-    command: ["python3", "-B", "/app/server.py"]
+    command: ["python3", "-B", "/app/fastapi_server.py"]
     environment:
+      DASHBOARD_AUTH_ENABLED: ${DASHBOARD_AUTH_ENABLED:-false}
       VPN_ENABLED: ${VPN_ENABLED:-false}
       BAZARR_ENABLED: ${BAZARR_ENABLED:-false}
       QBITTORRENT_ENABLED: ${QBITTORRENT_ENABLED:-false}
