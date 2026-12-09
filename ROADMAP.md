@@ -100,3 +100,8 @@ Resume at the first unchecked control-center criterion. PR #19's four workflows 
 - [ ] Add Deluge/qBittorrent-specific diagnosis, safe storage migration previews and notification adapters; assess Unpackerr/Jellystat, hardware/VPN/external validation and release gates.
 
 The agent currently runs manually in a trusted Linux rootful Docker checkout; persistent systemd service and remote administration are not implemented. Do not enable or publish it by default. Resume at the first unchecked criterion.
+
+## 9 — Administrative recovery
+- [ ] Validate queued backup/update/restore, reconnect status and verified snapshot selection; service interruptions are explicit and scripts own their locks.
+- [ ] Validate systemd installation from trusted root-owned checkout, read-only safe settings and recovery audit.
+- [ ] Full settings editing and log diagnostics remain separate; never expose raw credentials or arbitrary shell.

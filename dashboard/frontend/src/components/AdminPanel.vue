@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { useAuth } from '../auth'
 import { useDashboard } from '../store'
 import type { Message } from '../i18n'
+import RecoveryPanel from './RecoveryPanel.vue'
 const auth=useAuth(),store=useDashboard()
 const service=ref(''),password=ref(''),confirmed=ref(false),busy=ref(false),result=ref<Message|null>(null)
 const services=computed(()=>auth.access?.restart_services??[])
@@ -37,4 +38,5 @@ async function restart(){
       <p v-if="result" role="status">{{ store.t(result) }}</p>
     </div>
   </section>
+  <RecoveryPanel/>
 </template>
