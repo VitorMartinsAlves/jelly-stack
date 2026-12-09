@@ -1,60 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jelly Stack · Local dashboard</title>
-<style>
-:root{color-scheme:dark;font:16px/1.55 system-ui;background:#101827;color:#f0f6ff}body{max-width:1000px;margin:0 auto;padding:32px 20px}h1{font-size:2.5rem;margin:0}p{color:#b7c7d9}.eyebrow{color:#64e5d1;font-weight:700;text-transform:uppercase;font-size:.8rem;letter-spacing:.09em}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:26px 0}.service{display:block;background:#162336;border:1px solid #2a3b52;border-radius:12px;padding:20px;color:inherit;text-decoration:none}.service:hover,.service:focus-visible{border-color:#64e5d1}.name{font-weight:750;font-size:1.15rem}.state{display:block;margin-top:10px;font-size:.9rem;color:#b7c7d9}.up{color:#64e5d1}.down{color:#ffb0a6}.note{font-size:.85rem}.locale{float:right;background:#162336;color:inherit;border:1px solid #52647c;border-radius:8px;padding:8px;font:inherit}
-</style>
+<title>Jelly Stack · Control Center</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
 </head>
 <body>
-<select id="locale" class="locale" aria-label="Language / Idioma">
-<option value="en">English</option><option value="pt-BR">Português (Brasil)</option>
-</select>
-<div id="eyebrow" class="eyebrow">Local dashboard</div>
-<h1>Jelly Stack</h1>
-<p id="intro">Open your applications and check whether their HTTP interfaces are responding.</p>
-<div id="grid" class="grid" aria-live="polite"></div>
-<p id="status">Checking services…</p>
-<p id="note" class="note">Readiness is not a guarantee of complete application functionality. Open the service to manage it. If connecting by SSH, forward each application port as well as port 8780.</p>
-<script>
-const grid=document.getElementById("grid"),status=document.getElementById("status"),locale=document.getElementById("locale");
-const messages={
- en:{title:"Local dashboard",intro:"Open your applications and check whether their HTTP interfaces are responding.",checking:"Checking services…",up:"Responding",down:"Unavailable",updated:"Updated ",error:"Status unavailable; retrying shortly.",note:"Readiness is not a guarantee of complete application functionality. Open the service to manage it. If connecting by SSH, forward each application port as well as port 8780."},
- "pt-BR":{title:"Painel local",intro:"Abra seus aplicativos e verifique se as interfaces HTTP estão respondendo.",checking:"Verificando serviços…",up:"Respondendo",down:"Indisponível",updated:"Atualizado às ",error:"Status indisponível; tentando novamente em breve.",note:"O status não garante o funcionamento completo do aplicativo. Abra o serviço para gerenciá-lo. Se usar SSH, encaminhe a porta de cada aplicativo e também a porta 8780."}
-};
-let lang=(new URLSearchParams(window.location.search).get("lang")||navigator.language||"en").toLowerCase().startsWith("pt")?"pt-BR":"en";
-let requestId=0;
-function localize(){
- locale.value=lang;document.documentElement.lang=lang;
- const t=messages[lang];document.title="Jelly Stack · "+t.title;
- document.getElementById("eyebrow").textContent=t.title;
- document.getElementById("intro").textContent=t.intro;
- document.getElementById("note").textContent=t.note;
- status.textContent=t.checking;
-}
-locale.addEventListener("change",()=>{lang=locale.value;localize();refresh()});
-localize();
-async function refresh(){
- const id=++requestId;
- try{
-  const response=await fetch("/api/status",{cache:"no-store"});
-  if(!response.ok)throw Error();
-  const items=await response.json();
-  if(id!==requestId)return;
-  const t=messages[lang];
-  grid.replaceChildren(...items.map(item=>{
-   const a=document.createElement("a");a.className="service";
-   const url=new URL(window.location.href);url.protocol="http:";url.port=String(item.port);url.pathname="/";url.search="";url.hash="";
-   a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";
-   const name=document.createElement("span");name.className="name";name.textContent=item.name;
-   const state=document.createElement("span");state.className="state "+(item.available?"up":"down");state.textContent=item.available?t.up:t.down;
-   a.append(name,state);return a;
-  }));
-  status.textContent=t.updated+new Date().toLocaleTimeString(lang);
- }catch{if(id===requestId)status.textContent=messages[lang].error}
-}
-refresh();setInterval(refresh,15000);
-</script>
-</body></html>
+<div class="shell">
+<aside class="sidebar">
+<a class="brand" href="#overview"><span class="mark">J</span><span>Jelly<span class="accent">Stack</span><small>CONTROL CENTER</small></span></a>
+<nav aria-label="Sections"><a href="#overview" data-i="overview">Visão geral</a><a href="#services" data-i="services">Serviços</a><a href="#storage" data-i="storage">Armazenamento</a><a href="#downloads" data-i="downloads">Downloads</a><a href="#alerts" data-i="alerts">Alertas</a></nav>
+<div class="sidebar-foot"><span class="dot"></span> <span data-i="local">Somente local · leitura</span></div>
+</aside>
+<main>
+<header class="top"><div><div class="eyebrow">JELLY STACK / CONTROL CENTER</div><h1 id="overview" data-i="overview">Visão geral</h1><p data-i="intro">Acompanhe a saúde da sua infraestrutura de mídia.</p></div><div class="controls"><select id="locale" aria-label="Idioma / Language"><option value="pt-BR">Português</option><option value="en">English</option></select><button id="refresh" type="button" data-i="refresh">Atualizar</button></div></header>
+<div class="notice" id="notice" role="status" data-i="loading">Carregando métricas…</div>
+<div class="metrics" id="metrics"></div>
+<section id="services"><div class="section-head"><div><div class="eyebrow">01 / SERVICES</div><h2 data-i="services">Serviços</h2></div><span id="service-status" role="status"></span></div><div class="service-grid" id="service-grid"></div></section>
+<section id="storage"><div class="section-head"><div><div class="eyebrow">02 / STORAGE</div><h2 data-i="storage">Armazenamento</h2></div></div><div class="disk-grid" id="disk-grid"></div><p class="muted" id="storage-note"></p></section>
+<section id="downloads"><div class="section-head"><div><div class="eyebrow">03 / QUEUE</div><h2 data-i="downloads">Downloads</h2></div></div><div class="table-wrap"><table><thead><tr><th data-i="application">Aplicação</th><th data-i="queue">Fila</th><th data-i="warnings">Avisos</th><th data-i="stalled">Travados</th><th data-i="waiting">Aguardando</th><th data-i="importBlocked">Importação</th><th data-i="noProgress">Sem progresso 30 min</th></tr></thead><tbody id="queue-body"></tbody></table></div><p class="muted" data-i="queueNote">Amostra de até 250 itens por aplicativo. A ausência de ETA não prova travamento.</p></section>
+<section id="alerts"><div class="section-head"><div><div class="eyebrow">04 / ALERTS</div><h2 data-i="alerts">Alertas</h2></div></div><div id="alert-grid" class="alert-grid"></div><p class="muted" data-i="note">Métricas do host e filas são coletadas pelo monitor; a disponibilidade HTTP é consultada separadamente. Nenhuma ação destrutiva é executada pelo painel.</p></section>
+<footer data-i="footer">Jelly Stack · Acesso via localhost ou túnel SSH · Sem Docker socket</footer>
+</main></div>
+</body>
+</html>

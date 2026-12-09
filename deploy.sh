@@ -125,6 +125,11 @@ for dir in \
   install -d -o "$PUID" -g "$PGID" -m 2775 "$dir"
 done
 
+# Prepare the dashboard's separate read-only aggregate snapshot mount.
+if [[ "$(read_env DASHBOARD_ENABLED)" == true ]]; then
+  python3 scripts/dashboard_snapshot.py prepare
+fi
+
 # Seed optional media assistants before starting containers; never replace user settings.
 if [[ "$(read_env SUGGESTARR_ENABLED)" == true || "$(read_env MAINTAINERR_ENABLED)" == true ]]; then
   python3 scripts/init-media-assistants.py
@@ -234,6 +239,11 @@ if [[ "$(read_env RECYCLARR_ENABLED)" == true ]]; then
     cat "$compose_stderr" >&2
     fail "Recyclarr failed to start with its provisioned configuration."
   fi
+fi
+
+# Initial aggregate snapshot; a reporting failure must not break media provisioning.
+if [[ "$(read_env DASHBOARD_ENABLED)" == true ]]; then
+  python3 scripts/dashboard_snapshot.py collect >&2 || printf 'WARNING: dashboard metrics unavailable; run the diagnostics monitor.\n' >&2
 fi
 
 # Preserve warnings even when provisioning succeeds (stdout remains credentials only).
