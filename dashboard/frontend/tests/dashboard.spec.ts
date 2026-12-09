@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 
+test.beforeEach(async ({page})=>{ await page.route('**/api/auth/session', route=>route.fulfill({json:{enabled:false,configured:true,authenticated:false,csrf:null}})) })
+
 const services = [{name:'Jellyfin',port:8096,available:true},{name:'Recyclarr',port:null,available:false}]
 const overview = {available:true,stale:false,snapshot:{schema:1,generated_at:1700000000,
   host:{cpu_percent:25,logical_cpus:8,memory_total:8589934592,memory_available:4294967296,load_1m:0.5},
@@ -33,4 +35,26 @@ test('stale snapshot and missing response are distinguishable', async ({page}) =
   await page.route('**/api/overview', route => route.fulfill({status:503,json:{available:false,stale:true,snapshot:null}}))
   await page.getByRole('button',{name:'Refresh'}).click()
   await expect(page.locator('#notice')).toContainText('No snapshot')
+})
+
+test('optional password gate blocks metrics until login and clears them on logout',async({page})=>{
+  const locked={enabled:true,configured:true,authenticated:false,csrf:null}
+  const unlocked={enabled:true,configured:true,authenticated:true,csrf:'test-csrf'}
+  await page.unroute('**/api/auth/session')
+  await page.route('**/api/auth/session',r=>r.fulfill({json:locked}))
+  let requested=0
+  await page.route('**/api/status',r=>{requested++;return r.fulfill({json:services})})
+  await page.route('**/api/overview',r=>r.fulfill({json:overview}))
+  await page.route('**/api/auth/login',r=>{expect(r.request().postDataJSON()).toEqual({password:'example-password-123'});return r.fulfill({json:unlocked})})
+  await page.route('**/api/auth/logout',r=>{expect(r.request().headers()['x-csrf-token']).toBe('test-csrf');return r.fulfill({json:locked})})
+  await page.goto('/?lang=en')
+  await expect(page.getByRole('heading',{name:'Administrative access'})).toBeVisible()
+  await expect(page.locator('#dashboard-password')).toBeVisible()
+  expect(requested).toBe(0)
+  await page.getByLabel('Password',{exact:true}).fill('example-password-123')
+  await page.getByRole('button',{name:'Sign in'}).click()
+  await expect(page.locator('#metrics')).toContainText('25%')
+  await page.getByRole('button',{name:'Sign out'}).click()
+  await expect(page.getByRole('heading',{name:'Administrative access'})).toBeVisible()
+  await expect(page.locator('#metrics')).toHaveCount(0)
 })

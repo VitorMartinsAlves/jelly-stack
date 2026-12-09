@@ -3,3 +3,5 @@
 [hidden]{display:none!important}button:disabled{opacity:.55;cursor:wait}a:focus-visible{outline-offset:3px}.skip-link{position:absolute;left:-9999px}.skip-link:focus{left:10px;top:10px;z-index:10;padding:12px;background:var(--panel);color:var(--text)}
 
 .sidebar,main{min-width:0}.sidebar nav{max-width:100%}
+
+.auth-gate{min-height:100vh;display:grid;place-items:center;padding:24px}.auth-card{width:min(100%,440px);display:grid;gap:18px;padding:28px}.auth-card h1{font-size:28px}.auth-card form{display:grid;gap:12px}.auth-card input{background:#0c1220;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:12px;width:100%}.auth-card p{color:var(--muted);overflow-wrap:anywhere}

@@ -38,5 +38,6 @@ export const useDashboard = defineStore('dashboard', () => {
     }
   }
   function stop() { generation++; active?.abort(); active = null; loading.value = false }
-  return { locale, services, overview, servicesFailed, loading, snapshot, t, value, gib, percent, refresh, stop }
+  function reset() { stop(); services.value = null; overview.value = null; servicesFailed.value = false }
+  return { locale, services, overview, servicesFailed, loading, snapshot, t, value, gib, percent, refresh, stop, reset }
 })
