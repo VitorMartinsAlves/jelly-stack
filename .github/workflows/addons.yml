@@ -138,6 +138,13 @@ jobs:
             if [[ -f "$RUNNER_TEMP/dashboard-agent.pid" ]]; then
               sudo kill "$(cat "$RUNNER_TEMP/dashboard-agent.pid")" 2>/dev/null || true
             fi
+            for attempt in {1..10}; do
+              kill -0 "$agent_job" 2>/dev/null || break
+              sleep 1
+            done
+            if kill -0 "$agent_job" 2>/dev/null; then
+              sudo kill -KILL "$(cat "$RUNNER_TEMP/dashboard-agent.pid")" 2>/dev/null || true
+            fi
             wait "$agent_job" || true
           }
           trap cleanup EXIT
