@@ -167,6 +167,10 @@ def logout(request: Request):
     return response
 
 
-if __name__ == "__main__":
+def main():
     uvicorn.run(app, host="0.0.0.0", port=8780, proxy_headers=False, access_log=False,
                 server_header=False, limit_concurrency=32, timeout_keep_alive=5)
+
+
+if __name__ == "__main__":
+    main()

@@ -52,7 +52,6 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/dashboard-venv"
           source "$RUNNER_TEMP/dashboard-venv/bin/activate"
-          if [[ ! -f dashboard/requirements.lock ]]; then python dashboard/resolve_lock.py; fi
           python -m pip install --only-binary=:all: --require-hashes -r dashboard/requirements.lock
           python tests/test_dashboard_auth.py
       - name: Test environment validation

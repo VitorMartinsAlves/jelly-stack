@@ -18,3 +18,6 @@ compose.images.*.yaml
 /dashboard/frontend/test-results/
 /dashboard/frontend/playwright-report/
 /dashboard/frontend/.dist-*/
+
+/dashboard/.backend-libs/
+/dashboard/.backend-*/

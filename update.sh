@@ -16,6 +16,7 @@ bash scripts/compose.sh config -q
 # Compile the optional dashboard before interrupting running services.
 if awk '{sub(/\r$/, "")} $0 == "DASHBOARD_ENABLED=true" {found=1} END {exit !found}' .env; then
   python3 scripts/build-dashboard.py
+  python3 scripts/build-dashboard-backend.py
 fi
 
 python3 scripts/snapshot_guard.py prepare
