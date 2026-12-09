@@ -44,6 +44,17 @@ jobs:
           python3 tests/test_snapshot_guard.py
           python3 -m py_compile scripts/*.py dashboard/*.py
 
+      - name: Install and test FastAPI backend in Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve backend dependencies and run API tests
+        run: |
+          python -m venv "$RUNNER_TEMP/dashboard-venv"
+          source "$RUNNER_TEMP/dashboard-venv/bin/activate"
+          if [[ ! -f dashboard/requirements.lock ]]; then python dashboard/resolve_lock.py; fi
+          python -m pip install --only-binary=:all: --require-hashes -r dashboard/requirements.lock
+          python tests/test_dashboard_auth.py
       - name: Test environment validation
         run: |
           bash tests/test-env-validation.sh
