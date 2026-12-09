@@ -132,7 +132,7 @@ jobs:
         run: |
           sudo sed -i 's/^DASHBOARD_AUTH_ENABLED=.*/DASHBOARD_AUTH_ENABLED=true/;s/^DASHBOARD_ADMIN_ENABLED=.*/DASHBOARD_ADMIN_ENABLED=true/' .env
           sudo bash scripts/compose.sh up -d --no-deps --force-recreate --wait --wait-timeout 120 dashboard
-          sudo sh -c 'echo $ > "$1"; exec python3 scripts/dashboard-agent.py serve' sh "$RUNNER_TEMP/dashboard-agent.pid" &
+          sudo sh -c 'echo $$ > "$1"; exec python3 scripts/dashboard-agent.py serve' sh "$RUNNER_TEMP/dashboard-agent.pid" &
           agent_job=$!
           cleanup() {
             if [[ -f "$RUNNER_TEMP/dashboard-agent.pid" ]]; then
