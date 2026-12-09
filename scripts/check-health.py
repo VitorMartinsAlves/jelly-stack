@@ -138,7 +138,12 @@ def main():
         if args.diagnostics:
             try:
                 import operations
-                current.update(operations.tracked_diagnostics(operations.model()["services"])["issues"])
+                services = operations.model()["services"]
+                report = operations.tracked_diagnostics(services)
+                current.update(report["issues"])
+                if "dashboard" in services:
+                    import dashboard_snapshot
+                    dashboard_snapshot.publish(report)
             except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
                 current["diagnostics"] = "operational report unavailable"
         if current:

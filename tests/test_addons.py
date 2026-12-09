@@ -7,8 +7,10 @@ vpn = sys.argv[2] == "vpn"
 bazarr, qbit, dashboard = (services[name] for name in ("bazarr", "qbittorrent", "dashboard"))
 assert {v["target"] for v in bazarr["volumes"]} == {"/config", "/data/media/movies", "/data/media/tv"}
 assert {v["target"] for v in qbit["volumes"]} == {"/config", "/data/downloads"}
-assert {v["target"] for v in dashboard["volumes"]} == {"/app"}
-assert dashboard["volumes"][0]["read_only"]
+assert {v["target"] for v in dashboard["volumes"]} == {"/app", "/state"}
+assert all(v["read_only"] for v in dashboard["volumes"])
+assert not dashboard.get("privileged")
+assert all("/var/run/docker.sock" not in v["source"] for v in dashboard["volumes"])
 assert dashboard["read_only"] and dashboard["user"] == "65534:65534"
 assert all(str(p["host_ip"]) == "127.0.0.1" for p in bazarr["ports"] + dashboard["ports"])
 if vpn:

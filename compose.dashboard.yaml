@@ -10,11 +10,18 @@ services:
       QBITTORRENT_ENABLED: ${QBITTORRENT_ENABLED:-false}
       SUGGESTARR_ENABLED: ${SUGGESTARR_ENABLED:-false}
       MAINTAINERR_ENABLED: ${MAINTAINERR_ENABLED:-false}
+      RECYCLARR_ENABLED: ${RECYCLARR_ENABLED:-false}
     volumes:
       - type: bind
         source: ./dashboard
         target: /app
         read_only: true
+      - type: bind
+        source: ./dashboard-state
+        target: /state
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "127.0.0.1:8780:8780"
     networks: [media]

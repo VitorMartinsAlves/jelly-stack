@@ -29,7 +29,7 @@ Evidence: [PR #14](https://github.com/VitorMartinsAlves/jelly-stack/pull/14), [r
 
 - [x] Recyclarr optional integration merged in [PR #17](https://github.com/VitorMartinsAlves/jelly-stack/pull/17); [real preview, sync, profile preservation and rollback passed](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47947771697).
 - [x] SuggestArr/Maintainerr deployed and tested in [PR #18](https://github.com/VitorMartinsAlves/jelly-stack/pull/18); [full smoke run](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47955151079).
-- [ ] Revalidate immutable image pins obtained from the passing registry job (SuggestArr v3.6.0 and Maintainerr 3.33.0).
+- [x] Revalidated immutable SuggestArr/Maintainerr image pins in [PR #19 integration](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087478).
 - [ ] Assess Jellystat next, then Autobrr and Tdarr; include only compatible, maintainable, useful components.
 - [ ] Evaluate Jellyfin Vue and Kometa compatibility; document rationale if omitted.
 - [ ] For accepted services, add pinned images, loopback defaults, minimal privileges, healthchecks, persistence, installer options, update/rollback tests and documentation.
@@ -52,9 +52,9 @@ Completion means the agreed scope has passed its applicable tests, accepted feat
 ## 4 — Requested automation and resume checkpoint
 
 - [ ] Validate port preflight, queue/indexer/storage diagnostics and combined health alerts in the operations PR; test external port collision, running-stack redeploy, queue warnings and threshold boundaries. Implemented, awaiting CI.
-- [ ] SuggestArr: fresh opt-in dedicated Jellyfin/Seerr connection provisioning and optional TMDb key implemented; validate real startup, approval defaults and repeated deployment. Operator account/library selection remains manual.
-- [ ] Maintainerr: fresh opt-in provisioning via supported settings endpoints, connection tests and download-client deletion disabled implemented; validate real connections, preservation and retries. No rules or media mount created.
-- [ ] Recyclarr: verified TRaSH IDs and language IDs; separate opt-in 1080p/2160p profiles, conservative scores and preview-first schedule implemented. Validate real sync, idempotence and existing profile preservation in CI.
+- [x] SuggestArr: fresh opt-in dedicated Jellyfin/Seerr connection provisioning and optional TMDb key implemented; validate real startup, approval defaults and repeated deployment. Operator account/library selection remains manual. [Integration CI passed](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087478). External use still requires operator validation.
+- [x] Maintainerr: fresh opt-in provisioning via supported settings endpoints, connection tests and download-client deletion disabled implemented; validate real connections, preservation and retries. No rules or media mount created. [Integration CI passed](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087478). External use still requires operator validation.
+- [x] Recyclarr: verified TRaSH IDs and language IDs; separate opt-in 1080p/2160p profiles, conservative scores and preview-first schedule implemented. Validate real sync, idempotence and existing profile preservation in CI. [Integration CI passed](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087478). External use still requires operator validation.
 - [ ] Indexer setup: guided authorized-source configuration, explicit per-indexer test/status classification and redacted inventory implemented; validate external authorized providers and error handling.
 - [ ] Download diagnostics: private 30-minute no-progress tracking, distinguish queueing/pauses and missing ETA from stalls implemented; validate real queue behavior and add client-specific diagnostics.
 - [ ] Storage management: dashboard capacity by filesystem, hardlink feasibility, safe migration preview and explicit apply only.
@@ -66,4 +66,14 @@ Resume at the first unverified item in this section. Update README's roadmap and
 ### PR #19 CI resume evidence
 
 - [x] Previous head passed core CI, ARM64, secret scan and image manifest checks.
-- [ ] [Add-on failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47960129285): Jellyfin 12.4 returns application keys with default `IsActive=false`; fixed discovery to verify the actual token, reject duplicates and ignore revoked keys. Added dedicated-key regression tests. Revalidate assistant provisioning, Recyclarr preview/sync and rollback on the new head before merging.
+- [x] [Add-on failure](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47960129285): Jellyfin 12.4 returns application keys with default `IsActive=false`; fixed discovery to verify the actual token, reject duplicates and ignore revoked keys. Added dedicated-key regression tests. Assistant provisioning, Recyclarr preview/sync, idempotence and rollback passed on b3a1b6f; [PR #19](https://github.com/VitorMartinsAlves/jelly-stack/pull/19) merged as a1b5853.
+
+## 5 — Control Center phase 1
+
+- [ ] Validate the redesigned bilingual dashboard, loopback-only HTTP boundary, host CPU/RAM snapshot, capacity grouped by filesystem, aggregate queues and alerts. Implementation and tests included in the control center PR; no credentials or Docker socket in the container.
+- [ ] Validate snapshot collection on real host and stale/missing states; periodic updates require the existing health timer with --diagnostics.
+- [ ] Add separately authenticated, narrowly allowlisted administrative actions with CSRF protection, explicit confirmation, audit logging and least privilege. Do not expose shell commands or unrestricted Docker access.
+- [ ] Add client-specific Deluge/qBittorrent diagnosis, safe storage migration UI and notification adapters with mocked delivery tests.
+- [ ] Assess Unpackerr/Jellystat and release gates after the preceding work.
+
+Resume at the first unchecked control-center criterion. PR #19's four workflows passed on b3a1b6f; [CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087281), [ARM64](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087475), [secret scan](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087356), [integration](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087478). Post-merge Pages publication and external provider tests remain unverified.

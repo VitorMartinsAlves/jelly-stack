@@ -28,18 +28,18 @@ The [detailed roadmap](ROADMAP.md) is the source of truth. Resume from the first
 | Stage | Work | Status / acceptance criteria |
 | --- | --- | --- |
 | 0 | Core stack, backups, Recyclarr | Merged; [Recyclarr sync and rollback evidence](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47947771697) |
-| 1 | SuggestArr and Maintainerr | [PR #18](https://github.com/VitorMartinsAlves/jelly-stack/pull/18) merged; [startup and rollback CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47955151079); immutable pins now added, pending revalidation |
-| 2 | Operational diagnostics | Port preflight, indexer/client/queue checks, storage report, optional ntfy alerts implemented; pending CI and live validation |
-| 3 | Automatic SuggestArr setup | Opt-in fresh connection provisioning implemented; pending real integration CI; operator still completes setup and provides TMDb key |
-| 4 | Automatic Maintainerr setup | Opt-in fresh Jellyfin/Arr/Seerr connection provisioning implemented; no deletion rules; pending real integration CI |
-| 5 | Recyclarr PT-BR formats | Opt-in separate 1080p/2160p profiles, local language formats and TRaSH scores implemented; pending real preview/sync and preservation CI |
-| 6 | Indexer wizard and diagnostics | Guided authorized source setup, explicit per-indexer test and sanitized error classification implemented; pending CI and real provider validation |
-| 7 | Download/storage monitoring | Queue and disk snapshots plus 30-minute progress tracking implemented; client-specific diagnosis, safe migration and dashboard integration pending |
+| 1 | SuggestArr and Maintainerr | [PR #18](https://github.com/VitorMartinsAlves/jelly-stack/pull/18) merged; [startup and rollback CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47955151079); immutable pins verified in PR #19 |
+| 2 | Operational diagnostics | Port preflight, indexer/client/queue checks, storage report, optional ntfy alerts implemented; unit and container CI passed, external validation pending |
+| 3 | Automatic SuggestArr setup | Opt-in fresh connection provisioning implemented; real integration CI passed; operator still completes setup and provides TMDb key |
+| 4 | Automatic Maintainerr setup | Opt-in fresh Jellyfin/Arr/Seerr connection provisioning implemented; no deletion rules; real integration CI passed |
+| 5 | Recyclarr PT-BR formats | Opt-in separate 1080p/2160p profiles, local language formats and TRaSH scores implemented; real preview/sync, profile preservation and idempotence passed |
+| 6 | Indexer wizard and diagnostics | Guided authorized source setup, explicit per-indexer test and sanitized error classification implemented; CI passed; real provider validation pending |
+| 7 | Download/storage monitoring | Queue and disk snapshots plus 30-minute progress tracking implemented; read-only dashboard implemented; client-specific diagnosis and safe migration validation pending |
 | 8 | Centralized notifications | Optional combined ntfy warnings implemented; event routing, delivery tests and provider adapters pending |
-| 9 | Public website and admin UI | Public site redesigned; authenticated administrative actions and visual metrics remain pending |
+| 9 | Public website and admin UI | Public site redesigned in PR #19; read-only control center implemented; authenticated administrative actions remain pending |
 | 10 | Stable release | Audit security, CI, real GPU/VPN/remote backup validation and publish v1.0.0 |
 
-**Next resume point:** revalidate PR #19 after the Jellyfin API-key discovery fix (see [CI failure evidence](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47960129285)), finish CI for stages 2–8 and site; verify external provider/TMDb/ntfy behavior and complete dashboard storage/queue monitoring. Keep API keys private, avoid automatic deletion, and never replace operator-managed profiles. Every PR must update the roadmap with its test links and remaining blockers.
+**Next resume point:** [PR #19 merged](https://github.com/VitorMartinsAlves/jelly-stack/pull/19) after [full integration CI](https://github.com/VitorMartinsAlves/jelly-stack/actions/runs/47966087478). Validate the read-only control center PR, then add authenticated allowlisted administrative actions, client-specific diagnostics and notification adapters. Keep API keys private, avoid automatic deletion, and never replace operator-managed profiles. Every PR must update the roadmap with test links and remaining blockers.
 
 ## Why Jelly Stack?
 
@@ -71,7 +71,7 @@ Designed for Linux homelabs, home media servers and VPS deployments. The project
 | Recyclarr | Optional quality-size synchronization | — |
 | SuggestArr | Optional recommendations | 5000 |
 | Maintainerr | Optional library maintenance | 6246 |
-| Dashboard | Optional local service launcher | 8780 |
+| Dashboard | Optional read-only control center | 8780 |
 
 ### How the services work together
 
@@ -371,3 +371,7 @@ For a **fresh** assistant deployment, set `SUGGESTARR_AUTO_CONFIGURE=true` and/o
 Set `RECYCLARR_ENABLED=true` and `RECYCLARR_PTBR_ENABLED=true`, then redeploy. This creates two separate managed profiles per Arr, only from a fresh or unchanged stack-generated Recyclarr configuration. It refuses conflicting existing profile/format names rather than adopting them. Local language formats score Brazilian Portuguese +10000 and generic Portuguese +2000 (the latter may include PT-PT), with TRaSH Repack/Proper +5 and LQ -1000; minimum 1000. These are project-selected scores, not an official TRaSH PT-BR profile. Release language detection depends on metadata, not audio verification. No existing media or Seerr profile is reassigned. The schedule is paused for first review: run `sudo bash scripts/compose.sh exec -T recyclarr recyclarr sync --preview`, then `sudo bash scripts/compose.sh exec -T recyclarr recyclarr sync` only after reviewing the preview. Select the new profiles manually in the applications and enable the schedule in `config/recyclarr/settings.yml` when satisfied. Turning the flag off does not undo managed config or delete profiles.
 
 Run `sudo python3 scripts/indexer-wizard.py` for setup guidance and sanitized inventory. Add only authorized sources in the Prowlarr UI, then run `sudo python3 scripts/indexer-wizard.py --test` for explicit upstream connection tests and classified errors (DNS, authentication, rate limit, TLS/network or challenge). `--json` returns machine-readable inventory. The scheduled health monitor with `--diagnostics` samples progress every five minutes and flags downloads that have not reduced their remaining bytes for 30 minutes; paused/queued items are tracked separately and long monitoring gaps reset the timer. It stores hashed identifiers and byte counts privately, not titles or URLs. It never restarts or deletes downloads automatically.
+
+### Control Center (optional)
+
+Set `DASHBOARD_ENABLED=true` and redeploy with `sudo bash deploy.sh`. Open `http://127.0.0.1:8780` locally or use SSH port forwarding. The dashboard shows HTTP readiness (including internal Recyclarr), host CPU and RAM, deduplicated filesystem capacity, aggregate Arr queues and warning counts. The host collector writes only sanitized aggregate data into `dashboard-state/`, mounted read-only into the unprivileged dashboard. No Docker socket, API keys, media paths or titles are mounted or exposed. Deploy creates an initial snapshot; run `sudo python3 scripts/check-health.py --diagnostics` for a fresh snapshot and historical stall counts, or install the existing health timer with `--diagnostics` (optionally `--notify`). Snapshots older than ten minutes are flagged stale. Same-device detection is advisory and does not guarantee hardlinks. The dashboard rejects non-loopback Host headers and cross-site requests and has no write actions. It is not an authenticated remote administration interface; do not expose it through a public reverse proxy. Run deploy before updating to this topology.
