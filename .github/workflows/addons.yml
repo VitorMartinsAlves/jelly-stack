@@ -72,7 +72,19 @@ jobs:
           PY
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://127.0.0.1:8780/api/overview)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8780/api/overview)" = 405
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8780/app.js)" = 200
+          python3 - <<'PY'
+          import re, urllib.request
+          base="http://127.0.0.1:8780"
+          with urllib.request.urlopen(base+"/", timeout=10) as response:
+              html=response.read().decode()
+              assert "script-src 'self'" in response.headers["Content-Security-Policy"]
+          paths=re.findall(r'["\'](/assets/[A-Za-z0-9_-]+\.(?:js|css))["\']',html)
+          assert any(p.endswith(".js") for p in paths) and any(p.endswith(".css") for p in paths), paths
+          for path in paths:
+              with urllib.request.urlopen(base+path, timeout=10) as response:
+                  assert response.status==200 and response.read(1)
+          PY
+          sudo python3 scripts/build-dashboard.py | grep -q 'already current'
       - name: Verify assistant startup, persistence and safe setup
         run: |
           curl -fsS http://127.0.0.1:5000/api/health/live

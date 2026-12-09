@@ -62,6 +62,16 @@ class DashboardTests(unittest.TestCase):
                 snapshot.directory(root)
 
     def test_http_boundary(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        dist = Path(temp.name)
+        (dist / "assets").mkdir()
+        (dist / "index.html").write_text("<html></html>")
+        (dist / "assets/index-test.js").write_text("export {};")
+        (dist / "assets/index-test.css").write_text("body {}")
+        patcher = patch.object(server, "DIST", dist)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         thread = threading.Thread(target=http.serve_forever, daemon=True)
         thread.start()
@@ -81,12 +91,14 @@ class DashboardTests(unittest.TestCase):
                 ("/api/status", "localhost:8780", "GET", {"Origin": "http://evil.example"}, 403),
                 ("/api/status", "localhost:8780", "GET", {"Sec-Fetch-Site": "cross-site"}, 403),
                 ("/api/overview", "localhost:8780", "POST", {}, 405),
-                ("/../.env", "localhost:8780", "GET", {}, 404)):
+                ("/../.env", "localhost:8780", "GET", {}, 404),
+                ("/assets/../package-lock.json", "localhost:8780", "GET", {}, 404),
+                ("/assets/index-test.js.map", "localhost:8780", "GET", {}, 404)):
                 with self.assertRaises(urllib.error.HTTPError) as error:
                     request(path, host, method, extra)
                 self.assertEqual(error.exception.code, expected)
                 error.exception.close()
-            for path in ("/", "/app.css", "/app.js", "/healthz"):
+            for path in ("/", "/assets/index-test.css", "/assets/index-test.js", "/healthz"):
                 with request(path) as response:
                     self.assertEqual(response.status, 200)
         finally:

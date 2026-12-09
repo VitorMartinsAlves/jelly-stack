@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
 import time
 import urllib.error
@@ -10,6 +11,8 @@ import urllib.request
 from urllib.parse import urlsplit
 
 BASE = Path(__file__).resolve().parent
+DIST = BASE / "frontend/dist"
+ASSET_ROUTE = re.compile(r"/assets/[A-Za-z0-9_-]+\.(?:js|css)")
 STATE = Path("/state/snapshot.json")
 MAX_BYTES = 128 * 1024
 VPN = os.getenv("VPN_ENABLED") == "true"
@@ -109,14 +112,19 @@ class Handler(BaseHTTPRequestHandler):
         if not allowed_request(self.headers.get("Host"), self.headers.get("Origin"), self.headers.get("Sec-Fetch-Site")):
             self.reply(b"Forbidden", "text/plain", 403)
             return
-        assets = {"/": ("index.html", "text/html; charset=utf-8"),
-                  "/app.css": ("app.css", "text/css; charset=utf-8"),
-                  "/app.js": ("app.js", "text/javascript; charset=utf-8")}
-        if self.path in assets:
-            name, mime = assets[self.path]
-            self.reply((BASE / name).read_bytes(), mime)
+        if self.path == "/" or ASSET_ROUTE.fullmatch(self.path):
+            path = DIST / ("index.html" if self.path == "/" else self.path.lstrip("/"))
+            mime = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}[path.suffix]
+            try:
+                if path.is_symlink() or path.parent.is_symlink() or DIST.is_symlink():
+                    raise OSError("Unsafe asset path")
+                self.reply(path.read_bytes(), mime + "; charset=utf-8")
+            except OSError:
+                self.reply(b"Dashboard build unavailable" if self.path == "/" else b"Not found", "text/plain",
+                           503 if self.path == "/" else 404)
         elif self.path == "/healthz":
-            self.reply(b"OK", "text/plain")
+            ready = (DIST / "index.html").is_file()
+            self.reply(b"OK" if ready else b"Dashboard build unavailable", "text/plain", 200 if ready else 503)
         elif self.path == "/api/status":
             with ThreadPoolExecutor(max_workers=8) as pool:
                 result = list(pool.map(probe, SERVICES.items()))
