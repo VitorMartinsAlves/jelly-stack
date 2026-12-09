@@ -12,3 +12,9 @@ compose.images.*.yaml
 .image-lock.*
 
 /dashboard-state/
+
+/dashboard/frontend/node_modules/
+/dashboard/frontend/dist/
+/dashboard/frontend/test-results/
+/dashboard/frontend/playwright-report/
+/dashboard/frontend/.dist-*/

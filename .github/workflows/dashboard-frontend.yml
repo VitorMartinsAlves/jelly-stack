@@ -1,0 +1,43 @@
+name: Dashboard frontend
+on:
+  pull_request:
+    paths: ['dashboard/**', 'scripts/build-dashboard.py', '.github/workflows/dashboard-frontend.yml']
+  push:
+    branches: [main]
+    paths: ['dashboard/**', 'scripts/build-dashboard.py', '.github/workflows/dashboard-frontend.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dashboard-frontend-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: dashboard/frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - name: Resolve initial dependency lock
+        if: ${{ hashFiles('dashboard/frontend/package-lock.json') == '' }}
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e 'const s=require("fs").readFileSync("package-lock.json","utf8"); for(let i=0;i<s.length;i+=2000) console.log("JELLY-LOCK "+JSON.stringify(s.slice(i,i+2000)))'
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build and type check
+        run: npm run build
+      - name: Install test browser
+        run: npx playwright install --with-deps chromium
+      - name: Browser integration tests
+        run: npm test
+      - name: Resolve container builder digest
+        working-directory: .
+        run: docker buildx imagetools inspect node:24.22.1-bookworm-slim
