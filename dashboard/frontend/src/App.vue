@@ -8,6 +8,7 @@ import DownloadsPanel from './components/DownloadsPanel.vue'
 import AlertsPanel from './components/AlertsPanel.vue'
 import { useAuth } from './auth'
 import AuthGate from './components/AuthGate.vue'
+import AdminPanel from './components/AdminPanel.vue'
 const store = useDashboard()
 const auth = useAuth()
 const sections = ['overview','services','storage','downloads','alerts'] as const
@@ -32,7 +33,7 @@ onUnmounted(() => { window.clearInterval(timer); store.stop() })
       <header class="top"><div><div class="eyebrow">JELLY STACK / CONTROL CENTER</div><h1 id="overview">{{ store.t('overview') }}</h1><p>{{ store.t('intro') }}</p></div>
         <div class="controls"><select id="locale" v-model="store.locale" aria-label="Idioma / Language"><option value="pt-BR">Português</option><option value="en">English</option></select><button id="refresh" class="font-semibold transition-colors" type="button" :disabled="store.loading" @click="store.refresh()">{{ store.t('refresh') }}</button><button v-if="auth.access?.authenticated" :disabled="auth.busy" @click="auth.logout()">{{ store.t('signOut') }}</button></div>
       </header>
-      <OverviewMetrics/><ServicesPanel/><StoragePanel/><DownloadsPanel/><AlertsPanel/>
+      <OverviewMetrics/><ServicesPanel/><StoragePanel/><DownloadsPanel/><AlertsPanel/><AdminPanel v-if="auth.access?.admin_enabled && auth.access.authenticated"/>
       <footer>{{ store.t('footer') }}</footer>
     </main>
   </div>

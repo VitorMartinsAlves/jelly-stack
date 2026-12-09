@@ -1,6 +1,7 @@
 """FastAPI Control Center. Retains the existing read-only monitoring API."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import hmac
 import os
 from pathlib import Path
 import sys
@@ -15,9 +16,12 @@ from starlette.concurrency import run_in_threadpool
 import uvicorn
 import server as monitoring
 from authentication import COOKIE, SESSION_SECONDS, Sessions, load_verifier
+from admin_protocol import RESTART_SERVICES, request_restart, valid_restart
 
 AUTH_ENABLED = os.getenv("DASHBOARD_AUTH_ENABLED") == "true"
 AUTH_FILE = monitoring.STATE.parent / "auth-verifier.json"
+ADMIN_ENABLED = os.getenv("DASHBOARD_ADMIN_ENABLED") == "true"
+ADMIN_SOCKET = monitoring.STATE.parent / "admin.sock"
 SESSIONS = Sessions()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
 SECURITY = {
@@ -28,8 +32,12 @@ SECURITY = {
 
 
 def state(enabled, configured=True, session=None):
+    admin = bool(enabled and ADMIN_ENABLED and session)
     return {"enabled": enabled, "configured": configured,
-            "authenticated": session is not None, "csrf": session.csrf if session else None}
+            "authenticated": session is not None, "csrf": session.csrf if session else None,
+            "admin_enabled": admin, "agent_available": admin and ADMIN_SOCKET.is_socket(),
+            "restart_services": [name for name, label in RESTART_SERVICES.items()
+                                 if label in monitoring.SERVICES] if admin else []}
 
 
 @app.middleware("http")
@@ -39,7 +47,7 @@ async def boundary(request: Request, call_next):
         response = PlainTextResponse("Forbidden", status_code=403)
     elif request.method not in ("GET", "POST", "HEAD"):
         response = PlainTextResponse("Method not allowed", status_code=405)
-    elif request.method == "POST" and request.url.path in ("/api/auth/login", "/api/auth/logout") and origin != "http://" + (host or ""):
+    elif request.method == "POST" and request.url.path in ("/api/auth/login", "/api/auth/logout", "/api/admin/restart") and origin != "http://" + (host or ""):
         response = PlainTextResponse("Forbidden", status_code=403)
     else:
         response = await call_next(request)
@@ -165,6 +173,27 @@ def logout(request: Request):
     response = JSONResponse(state(True))
     response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
     return response
+
+
+@app.post("/api/admin/restart")
+async def admin_restart(request: Request):
+    if not AUTH_ENABLED or not ADMIN_ENABLED:
+        return JSONResponse({"result": "disabled"}, status_code=404)
+    verifier = load_verifier(AUTH_FILE)
+    session = SESSIONS.get(verifier, request.cookies.get(COOKIE)) if verifier else None
+    csrf = request.headers.get("x-csrf-token", "")
+    if session is None or not csrf.isascii() or not hmac.compare_digest(session.csrf, csrf):
+        return JSONResponse({"result": "denied"}, status_code=403)
+    try:
+        body = await bounded_json(request)
+        if not valid_restart(body) or RESTART_SERVICES[body["service"]] not in monitoring.SERVICES:
+            raise ValueError("Invalid restart")
+    except (ValueError, TypeError):
+        return JSONResponse({"result": "invalid"}, status_code=400)
+    result = await run_in_threadpool(request_restart, ADMIN_SOCKET, body)
+    statuses = {"ok": 200, "disabled": 404, "invalid": 400, "denied": 403,
+                "limited": 429, "busy": 409, "unavailable": 503, "failed": 502, "unknown": 504}
+    return JSONResponse({"result": result}, status_code=statuses.get(result, 502))
 
 
 def main():

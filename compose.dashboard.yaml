@@ -6,6 +6,7 @@ services:
     command: ["python3", "-B", "/app/fastapi_server.py"]
     environment:
       DASHBOARD_AUTH_ENABLED: ${DASHBOARD_AUTH_ENABLED:-false}
+      DASHBOARD_ADMIN_ENABLED: ${DASHBOARD_ADMIN_ENABLED:-false}
       VPN_ENABLED: ${VPN_ENABLED:-false}
       BAZARR_ENABLED: ${BAZARR_ENABLED:-false}
       QBITTORRENT_ENABLED: ${QBITTORRENT_ENABLED:-false}
