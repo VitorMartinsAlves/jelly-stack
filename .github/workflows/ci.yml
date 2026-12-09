@@ -67,6 +67,7 @@ jobs:
           python3 tests/test_dashboard_build.py
           python3 tests/test_dashboard_agent.py
           python3 tests/test_admin_recovery.py
+          python3 tests/test_client_diagnostics.py
           python3 tests/test_indexer_wizard.py
 
       - name: Render and validate direct Compose mode

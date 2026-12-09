@@ -122,7 +122,15 @@ def sanitize(report, host, now=None):
             alerts["downloads"] += 1
         else:
             alerts["applications"] += 1
-    return {"schema": 1, "generated_at": int(time.time() if now is None else now),
+    from log_summary import SERVICES
+    def counters(section, names, keys):
+        return {name: {**{key: nonnegative(row[key]) for key in keys if key in row},
+                       "unavailable": row.get("unavailable") is True}
+                for name, row in report.get(section, {}).items() if name in names and isinstance(row, dict)}
+    clients = counters("clients", ("deluge", "qbittorrent"),
+                       ("total", "downloading", "stalled", "paused", "errors", "seeding"))
+    logs = counters("logs", SERVICES, ("sampled_lines", "errors", "warnings"))
+    return {"clients": clients, "logs": logs, "schema": 1, "generated_at": int(time.time() if now is None else now),
             "host": {key: host.get(key) for key in ("cpu_percent", "logical_cpus", "memory_total",
                      "memory_available", "load_1m")},
             "storage": filesystem_rows(report.get("storage", {})),
